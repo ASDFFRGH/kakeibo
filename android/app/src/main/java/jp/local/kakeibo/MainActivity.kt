@@ -277,6 +277,7 @@ fun KakeiboScreen(
     var expenseEditorOpen by remember { mutableStateOf(false) }
     var categoryEditorOpen by remember { mutableStateOf(false) }
     var summaryOpen by rememberSaveable { mutableStateOf(false) }
+    var categoryAnalysisOpen by rememberSaveable { mutableStateOf(false) }
     var graphOpen by rememberSaveable { mutableStateOf(false) }
     var trashOpen by rememberSaveable { mutableStateOf(false) }
     var initialExpenseDate by remember { mutableStateOf(LocalDate.now()) }
@@ -290,12 +291,16 @@ fun KakeiboScreen(
     val drawerState = androidx.compose.material3.rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val view = LocalView.current
-    val closeSummary = {
-        val reportDate = LocalDate.parse(reportAnchorDateText)
-        val reportMonth = YearMonth.from(reportDate)
-        selectedMonthText = reportMonth.toString()
-        selectedDateText = reportMonth.coerceDay(reportDate.dayOfMonth).toString()
-        summaryOpen = false
+    val closeReportPage = {
+        if (categoryAnalysisOpen) {
+            categoryAnalysisOpen = false
+        } else {
+            val reportDate = LocalDate.parse(reportAnchorDateText)
+            val reportMonth = YearMonth.from(reportDate)
+            selectedMonthText = reportMonth.toString()
+            selectedDateText = reportMonth.coerceDay(reportDate.dayOfMonth).toString()
+            summaryOpen = false
+        }
     }
 
     val fullscreen = expenseEditorOpen || editingExpense != null || categoryEditorOpen
@@ -318,7 +323,7 @@ fun KakeiboScreen(
         }
     }
 
-    BackHandler(enabled = summaryOpen, onBack = closeSummary)
+    BackHandler(enabled = summaryOpen, onBack = closeReportPage)
 
     if (expenseEditorOpen || editingExpense != null) {
         val closeEditor = {
@@ -432,14 +437,18 @@ fun KakeiboScreen(
                         title = {
                             when {
                                 trashOpen -> Text("ゴミ箱", fontWeight = FontWeight.Bold)
+                                summaryOpen && categoryAnalysisOpen -> Text("カテゴリ分析", fontWeight = FontWeight.Bold)
                                 summaryOpen -> Text("レポート", fontWeight = FontWeight.Bold)
                                 graphOpen -> Text("グラフ", fontWeight = FontWeight.Bold)
                             }
                         },
                         navigationIcon = {
                             if (summaryOpen) {
-                                IconButton(onClick = closeSummary) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "カレンダーに戻る")
+                                IconButton(onClick = closeReportPage) {
+                                    Icon(
+                                        Icons.AutoMirrored.Outlined.ArrowBack,
+                                        if (categoryAnalysisOpen) "レポートに戻る" else "カレンダーに戻る",
+                                    )
                                 }
                             } else {
                                 IconButton(onClick = { scope.launch { drawerState.open() } }) {
@@ -448,10 +457,20 @@ fun KakeiboScreen(
                             }
                         },
                         actions = {
-                            if (!summaryOpen && !graphOpen && !trashOpen) {
+                            if (summaryOpen && !categoryAnalysisOpen) {
+                                TextButton(
+                                    onClick = { categoryAnalysisOpen = true },
+                                    colors = ButtonDefaults.textButtonColors(
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    ),
+                                ) {
+                                    Text("カテゴリ分析")
+                                }
+                            } else if (!summaryOpen && !graphOpen && !trashOpen) {
                                 IconButton(
                                     onClick = {
                                         reportAnchorDateText = selectedDate.toString()
+                                        categoryAnalysisOpen = false
                                         summaryOpen = true
                                         graphOpen = false
                                         trashOpen = false
@@ -527,6 +546,7 @@ fun KakeiboScreen(
                     initialAnchorDate = LocalDate.parse(reportAnchorDateText),
                     onAnchorDateChange = { reportAnchorDateText = it.toString() },
                     modifier = Modifier.padding(padding),
+                    categoryAnalysisOpen = categoryAnalysisOpen,
                 )
             } else if (graphOpen) {
                 MonthlyGraphScreen(

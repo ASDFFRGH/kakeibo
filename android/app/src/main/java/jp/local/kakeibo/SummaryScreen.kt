@@ -10,24 +10,35 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -35,6 +46,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,10 +55,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import jp.local.kakeibo.data.CategoryEntity
@@ -57,6 +73,7 @@ import jp.local.kakeibo.summary.SummaryCalculator
 import jp.local.kakeibo.summary.SummaryPeriod
 import jp.local.kakeibo.summary.SummaryResult
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
@@ -71,28 +88,50 @@ fun SummaryScreen(
     initialAnchorDate: LocalDate,
     onAnchorDateChange: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
+    categoryAnalysisOpen: Boolean = false,
 ) {
-    var period by remember { mutableStateOf(SummaryPeriod.MONTH) }
-    var transactionType by remember { mutableStateOf(TransactionType.EXPENSE) }
-    Column(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-    ) {
-        ReportControls(
-            period = period,
-            onPeriodChange = { period = it },
-            transactionType = transactionType,
-            onTransactionTypeChange = { transactionType = it },
+    var period by rememberSaveable { mutableStateOf(SummaryPeriod.MONTH) }
+    var transactionType by rememberSaveable { mutableStateOf(TransactionType.EXPENSE) }
+    val reportState = rememberSaveableStateHolder()
+    if (categoryAnalysisOpen) {
+        val reportMonth = YearMonth.from(initialAnchorDate)
+        val currentMonth = YearMonth.now()
+        val analysisEndMonth =
+            when {
+                period == SummaryPeriod.MONTH -> reportMonth
+                reportMonth.year == currentMonth.year -> currentMonth
+                else -> reportMonth.withMonth(12)
+            }
+        CategoryAnalysisScreen(
+            expenses = expenses,
+            categories = categories,
+            initialEndMonth = analysisEndMonth,
+            initialTransactionType = transactionType,
+            modifier = modifier,
         )
-        key(period) {
-            SummaryPeriodPager(
-                period = period,
-                transactionType = transactionType,
-                expenses = expenses,
-                categories = categories,
-                initialAnchorDate = initialAnchorDate,
-                onAnchorDateChange = onAnchorDateChange,
-                modifier = Modifier.weight(1f),
-            )
+    } else {
+        reportState.SaveableStateProvider("report") {
+            Column(
+                modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+            ) {
+                ReportControls(
+                    period = period,
+                    onPeriodChange = { period = it },
+                    transactionType = transactionType,
+                    onTransactionTypeChange = { transactionType = it },
+                )
+                key(period) {
+                    SummaryPeriodPager(
+                        period = period,
+                        transactionType = transactionType,
+                        expenses = expenses,
+                        categories = categories,
+                        initialAnchorDate = initialAnchorDate,
+                        onAnchorDateChange = onAnchorDateChange,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }
@@ -107,13 +146,15 @@ private fun SummaryPeriodPager(
     onAnchorDateChange: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val baseDate = remember { initialAnchorDate }
+    val baseDateText = rememberSaveable { initialAnchorDate.toString() }
+    val baseDate = remember(baseDateText) { LocalDate.parse(baseDateText) }
     val pagerState =
         rememberPagerState(
             initialPage = REPORT_PAGER_INITIAL_PAGE,
             pageCount = { REPORT_PAGER_PAGE_COUNT },
         )
     val scope = rememberCoroutineScope()
+    var selectedCategory by remember { mutableStateOf<ReportCategorySelection?>(null) }
 
     LaunchedEffect(pagerState, period, baseDate) {
         snapshotFlow { pagerState.settledPage }
@@ -195,10 +236,34 @@ private fun SummaryPeriodPager(
                 }
             } else {
                 items(breakdown, key = { it.categoryUuid }) { item ->
-                    BreakdownRow(item = item, total = total)
+                    BreakdownRow(
+                        item = item,
+                        total = total,
+                        onClick = { selectedCategory = ReportCategorySelection(item, summary.from, summary.to) },
+                    )
                 }
             }
         }
+    }
+
+    selectedCategory?.let { selection ->
+        val records =
+            remember(expenses, selection) {
+                SummaryCalculator.categoryRecords(
+                    expenses = expenses,
+                    categoryUuid = selection.item.categoryUuid,
+                    transactionType = selection.item.transactionType,
+                    from = selection.from,
+                    to = selection.to,
+                )
+            }
+        CategoryRecordsSheet(
+            categoryName = selection.item.name,
+            periodName = periodLabel(period, selection.from),
+            transactionType = selection.item.transactionType,
+            records = records,
+            onDismiss = { selectedCategory = null },
+        )
     }
 }
 
@@ -283,7 +348,7 @@ private fun ReportControls(
 }
 
 @Composable
-private fun ReportSegmentedControl(
+internal fun ReportSegmentedControl(
     selectedType: String,
     onSelectedTypeChange: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -294,7 +359,7 @@ private fun ReportSegmentedControl(
         color = MaterialTheme.colorScheme.surface,
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Row {
+        Row(Modifier.selectableGroup()) {
             listOf(TransactionType.EXPENSE to "支出", TransactionType.INCOME to "収入").forEach { (type, label) ->
                 val selected = selectedType == type
                 Box(
@@ -306,7 +371,11 @@ private fun ReportSegmentedControl(
                             } else {
                                 Color.Transparent
                             },
-                        ).clickable { onSelectedTypeChange(type) }
+                        ).selectable(
+                            selected = selected,
+                            role = Role.Tab,
+                            onClick = { onSelectedTypeChange(type) },
+                        )
                         .padding(vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -445,10 +514,18 @@ private fun SummaryMetric(
 private fun BreakdownRow(
     item: BreakdownItem,
     total: Long,
+    onClick: () -> Unit,
 ) {
     val percentage = if (total == 0L) 0 else (item.amount * 100 / total).toInt()
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(
+                onClickLabel = "明細を表示",
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 20.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -472,21 +549,130 @@ private fun BreakdownRow(
             )
         }
         Text(
-            text =
-                when {
-                    item.amount == 0L -> formatCurrency(item.amount)
-                    item.transactionType == TransactionType.EXPENSE -> "-${formatCurrency(item.amount)}"
-                    else -> "+${formatCurrency(item.amount)}"
-                },
+            text = reportSignedCurrency(item.amount, item.transactionType),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(Modifier.width(8.dp))
+        Icon(
+            imageVector = Icons.Outlined.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
     HorizontalDivider(
         modifier = Modifier.padding(start = 82.dp, end = 20.dp),
         color = MaterialTheme.colorScheme.outlineVariant,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryRecordsSheet(
+    categoryName: String,
+    periodName: String,
+    transactionType: String,
+    records: List<ExpenseEntity>,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        contentWindowInsets = { WindowInsets.safeDrawing },
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = categoryName,
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).semantics { heading() },
+            )
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        sheetState.hide()
+                        onDismiss()
+                    }
+                },
+            ) {
+                Icon(Icons.Outlined.Close, contentDescription = "明細を閉じる")
+            }
+        }
+        Text(
+            text = "${periodName}の${reportTransactionLabel(transactionType)} ・ ${records.size}件",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 24.dp, end = 24.dp, bottom = 8.dp),
+        )
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+            contentPadding = PaddingValues(bottom = 16.dp),
+        ) {
+            if (records.isEmpty()) {
+                item {
+                    Text(
+                        text = "この期間の明細はありません",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(24.dp),
+                    )
+                }
+            } else {
+                items(records, key = { it.uuid }) { record ->
+                    CategoryRecordRow(record = record, transactionType = transactionType)
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CategoryRecordRow(
+    record: ExpenseEntity,
+    transactionType: String,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = LocalDate.parse(record.date).format(ReportRecordDateFormatter),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = reportSignedCurrency(record.amount, transactionType),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.End,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        if (record.memo.isNotBlank()) {
+            Text(
+                text = record.memo,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 private fun CategorySummary.toBreakdownItem(
@@ -536,6 +722,16 @@ private fun reportTransactionLabel(type: String): String =
 
 private fun formatCurrency(amount: Long): String = "%,d円".format(amount)
 
+private fun reportSignedCurrency(
+    amount: Long,
+    transactionType: String,
+): String =
+    when {
+        amount == 0L -> formatCurrency(amount)
+        transactionType == TransactionType.EXPENSE -> "-${formatCurrency(amount)}"
+        else -> "+${formatCurrency(amount)}"
+    }
+
 private fun compactCurrency(amount: Long): String =
     when {
         amount >= 100_000_000 -> "%.1f億円".format(amount / 100_000_000.0)
@@ -552,6 +748,12 @@ private data class BreakdownItem(
     val color: Color,
 )
 
+private data class ReportCategorySelection(
+    val item: BreakdownItem,
+    val from: LocalDate,
+    val to: LocalDate,
+)
+
 private data class DonutSegment(
     val name: String,
     val amount: Long,
@@ -562,6 +764,7 @@ private val ReportIncomeColor = Color(0xFF1976D2)
 private val ReportExpenseColor = Color(0xFFE13D35)
 private val ReportChartTrack = Color(0xFFE5E7EB)
 private val ReportOtherColor = Color(0xFF8A94A6)
+private val ReportRecordDateFormatter = DateTimeFormatter.ofPattern("M月d日")
 private val ReportPalette =
     listOf(
         Color(0xFFF04438),
