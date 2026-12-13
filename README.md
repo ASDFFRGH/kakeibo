@@ -152,7 +152,7 @@ GitHub Actionsの`CI`ワークフローは、`main`へのpushとPull Requestで�
 
 `v*`形式のタグをpushすると`Release`ワークフローがAndroid APKを再検証・ビルドし、`my-kakeibo-<タグ>.apk`をGitHub Releasesへ自動公開します。リリース前にBackend側の家計簿・ギャンブル同期経路も検証します。Androidの同期先URLはGitHub ActionsのRepository Variable `ANDROID_API_BASE_URL`、既存APKと同じ署名鍵のBase64値はActions Secret `ANDROID_DEBUG_KEYSTORE_BASE64`で管理し、絶対URLかつ`/api/v1/`で終わる形式だけを許可します。
 
-Androidアプリは起動時にGitHub Releasesの最新版を確認します。新しいバージョンがある場合は確認後にAPKをダウンロードし、Android標準のインストール画面を開きます。初回更新時は、端末の「不明なアプリのインストール」画面でこのアプリからのインストールを許可してください。更新確認に失敗しても通常の起動とオフライン利用には影響しません。
+Androidアプリは起動時にGitHub Releasesの最新版を確認し、新しい版のAPKを自動でダウンロードします。端末の「不明なアプリのインストール」でこのアプリを許可すると、Android 12以降では端末が許可する条件で自動インストールします。Androidが確認を求める場合は標準のインストール画面が開きます。アプリの通常利用やオフライン起動は、更新確認が完了していなくても行えます。
 
 ローカルから新しいリリースを開始する例:
 

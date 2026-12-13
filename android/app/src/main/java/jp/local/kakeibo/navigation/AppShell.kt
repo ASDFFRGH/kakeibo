@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import jp.local.kakeibo.KakeiboScreen
 import jp.local.kakeibo.CombinedSummaryRoute
 import jp.local.kakeibo.gambling.GamblingRoute
+import jp.local.kakeibo.update.AppUpdateCoordinator
 
 enum class AppTab {
     HOUSEHOLD,
@@ -42,6 +43,8 @@ fun KakeiboApp() {
     BackHandler(enabled = selectedTab != AppTab.HOUSEHOLD && !fullscreen) {
         selectedTabName = AppTab.HOUSEHOLD.name
     }
+
+    AppUpdateCoordinator(editorOpen = fullscreen)
 
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),

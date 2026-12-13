@@ -1,6 +1,24 @@
 package jp.local.kakeibo.update
 
 private val VERSION_PATTERN = Regex("^v?(\\d+(?:\\.\\d+)*)$")
+private const val RELEASE_DOWNLOAD_URL = "https://github.com/ASDFFRGH/kakeibo/releases/download"
+
+internal data class AppUpdate(
+    val version: String,
+    val downloadUrl: String,
+)
+
+internal fun releaseUpdateForAsset(
+    currentVersion: String,
+    tag: String,
+    assetName: String,
+    downloadUrl: String,
+): AppUpdate? {
+    if (!isVersionNewer(tag, currentVersion)) return null
+    if (assetName != "my-kakeibo-$tag.apk") return null
+    if (downloadUrl != "$RELEASE_DOWNLOAD_URL/$tag/$assetName") return null
+    return AppUpdate(tag.removePrefix("v"), downloadUrl)
+}
 
 internal fun isVersionNewer(candidate: String, current: String): Boolean {
     val candidateParts = parseVersion(candidate) ?: return false
