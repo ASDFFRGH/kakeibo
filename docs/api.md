@@ -393,7 +393,7 @@ GET /summaries?period=month&date=2026-07-14
 
 # Gambling API
 
-ギャンブル収支は家計簿の支出・収入とは別の台帳として扱う。家計簿の一覧、サマリー、グラフには含めない。収支額は保存せず、`payout_amount - stake_amount`で算出する。`game_type`は自由入力の文字列であり、API・データベースのenumではない。UIは競馬、FX、株などを入力候補として提示できるが、候補外の値も受け付ける。
+ギャンブルとFXは同じ `/gambling` APIを利用する。収支額は保存せず、`payout_amount - stake_amount` で算出する。`game_type` は自由入力の文字列で、API・データベースのenumではない。
 
 ## GamblingRecordオブジェクト
 
@@ -411,7 +411,7 @@ GET /summaries?period=month&date=2026-07-14
 }
 ```
 
-`stake_amount`と`payout_amount`は0以上の整数で、少なくとも一方を1以上とする。`game_type`は空白だけの値を許可せず、保存前に前後の空白を除去する。
+`stake_amount`と`payout_amount`は0以上の整数で、少なくとも一方を1以上とする。`game_type`は空白だけの値を許可しない。保存前に前後の空白を除去する。
 
 ## 一覧・取得・登録・更新・削除
 
@@ -425,9 +425,11 @@ DELETE /gambling/records/{uuid}
 
 一覧の`from`と`to`は`YYYY-MM-DD`形式、`game_type`は完全一致の任意条件とする。登録時はGamblingRecordオブジェクト、更新時は`date`、`stake_amount`、`payout_amount`、`game_type`、`memo`を送信する。削除は論理削除で、成功時は`204 No Content`を返す。サマリー用のAPIはなく、一覧で返された論理削除されていない記録をクライアント側で集計する。
 
-## ギャンブルサマリー（クライアント集計）
+## ギャンブル・FXの集計
 
-月別サマリーは、選択月の投資合計、回収合計、差引、件数と`game_type`別内訳を表示する。全体サマリーは全期間の投資合計、回収合計、差引、件数と月別内訳を表示する。これらは`payout_amount - stake_amount`を含む派生値であり、保存・同期しない。AndroidはRoomの有効な記録から、Webは`GET /gambling/records`で取得した有効な記録から、それぞれローカル／ブラウザ側で算出する。
+AndroidはRoom、Webは `GET /gambling/records` の有効な記録を使う。クライアントは `game_type` の前後の空白を除き、英字の大小と全角・半角を区別せずに `FX` と完全一致する記録をFXに分類する。APIの `game_type` 検索は表記の違いを区別するため、FXの集計には使わない。
+
+月別では投資額・回収額・差引・件数をそれぞれ集計し、ギャンブルは種目別、FXは取引日別に内訳を表示する。全期間では月別の内訳を表示する。月別・年別の全体サマリーは、同期間の家計簿に両台帳の回収額を収入、投資額を支出として一度ずつ加える。集計値は保存・同期しない。
 
 ## ゴミ箱と復元
 
@@ -436,11 +438,11 @@ GET  /gambling/trash
 POST /gambling/records/{uuid}/restore
 ```
 
-ゴミ箱は削除済みのギャンブル収支だけを削除日時の降順で返す。復元時は`deleted_at`をNULLへ戻して`updated_at`を更新し、成功時は`204 No Content`を返す。
+削除済みのギャンブルとFXの記録を削除日時の降順で返す。クライアントは一覧と同じ規則でゴミ箱を分ける。復元時は `deleted_at` をNULLへ戻して `updated_at` を更新し、成功時は `204 No Content` を返す。
 
-## ギャンブル収支同期
+## ギャンブル・FX同期
 
-家計簿の`/sync`とは独立したカーソルを使用する。
+ギャンブルとFXは同じエンドポイントとカーソルを共有する。家計簿の `/sync` には独立したカーソルを使用する。
 
 ```text
 POST /gambling/sync

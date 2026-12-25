@@ -1573,7 +1573,7 @@ header > a {
 .ledger-navigation {
   width: max-content;
   display: inline-grid;
-  grid-template-columns: repeat(3, minmax(132px, 1fr));
+  grid-template-columns: repeat(4, minmax(132px, 1fr));
   gap: 4px;
   padding: 4px;
   margin-top: 18px;
@@ -1613,19 +1613,18 @@ header > a {
 .gambling-selected-day .transaction-card-main span {
   min-width: 0;
 }
+.gambling-calendar-dashboard .calendar-grid button {
+  padding-inline: 0;
+}
 .gambling-calendar-day-totals {
   display: grid;
   gap: 1px;
   min-width: 0;
 }
-.gambling-calendar-day-totals small {
-  max-width: 100%;
-  overflow: hidden;
+.calendar-grid .gambling-calendar-day-totals small {
   font-size: 10px;
-  font-weight: 800;
   line-height: 1.15;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .combined-summary-page {
   max-width: 960px;
@@ -1691,7 +1690,7 @@ header > a {
 }
 .combined-ledgers {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
   margin-top: 18px;
 }
@@ -1704,6 +1703,7 @@ header > a {
 }
 .combined-ledgers article > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -2467,7 +2467,7 @@ select:focus-visible {
   }
   .ledger-navigation {
     width: 100%;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: 1fr 1.25fr 0.7fr 1.4fr;
     margin-top: 12px;
   }
   .ledger-navigation a {
@@ -2545,12 +2545,12 @@ select:focus-visible {
   .gambling-record-detail {
     grid-area: detail;
   }
-  .gambling-stake {
+  .gambling-record-row .gambling-stake {
     grid-area: stake;
     justify-items: start;
     text-align: left;
   }
-  .gambling-payout {
+  .gambling-record-row .gambling-payout {
     grid-area: payout;
     justify-items: start;
     text-align: left;
@@ -2623,8 +2623,11 @@ select:focus-visible {
   .calendar-grid button small {
     font-size: 9px;
   }
-  .gambling-calendar-day-totals small {
-    font-size: 8px;
+  .gambling-calendar-dashboard .calendar-grid button {
+    margin-inline: 1px;
+  }
+  .calendar-grid .gambling-calendar-day-totals small {
+    font-size: clamp(8px, 2.4vw, 10px);
   }
   .calendar-balance {
     gap: 7px;
@@ -2769,8 +2772,10 @@ select:focus-visible {
     font-size: 0;
   }
   .ledger-navigation a {
-    min-height: 42px;
-    gap: 5px;
+    min-height: 50px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0;
     font-size: 12px;
   }
   .ledger-navigation a svg {
@@ -2814,8 +2819,7 @@ select:focus-visible {
     justify-self: start;
     text-align: left;
   }
-  .gambling-summary-row > *:nth-child(4),
-  .gambling-summary-row > *:nth-child(5) {
+  .gambling-summary-row > *:nth-child(odd):not(:first-child) {
     justify-items: end;
     justify-self: end;
     text-align: right;

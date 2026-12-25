@@ -1,3 +1,10 @@
+import type { Summary } from "./api";
+
+export type RecordLedger = "gambling" | "fx";
+
+export const ledgerLabels: Record<RecordLedger, string>;
+export function ledgerForGameType(gameType: string): RecordLedger;
+
 export type GamblingAmounts = {
   stake_amount: number;
   payout_amount: number;
@@ -6,6 +13,7 @@ export type GamblingAmounts = {
 export type GamblingRecordForSummary = GamblingAmounts & {
   date: string;
   game_type: string;
+  deleted_at?: string | null;
 };
 
 export type GamblingTotals = {
@@ -15,17 +23,33 @@ export type GamblingTotals = {
   count: number;
 };
 
-export function gamblingTotals(records: GamblingAmounts[]): GamblingTotals;
-export function gamblingRecordsForMonth(
+export function recordsByLedger<T extends GamblingRecordForSummary>(
+  records: T[],
+  options?: { deleted?: boolean },
+): Record<RecordLedger, T[]>;
+export function ledgerTotals(records: GamblingAmounts[]): GamblingTotals;
+export function dailyTotals(
   records: GamblingRecordForSummary[],
-  month: string,
-): GamblingRecordForSummary[];
-export function gamblingTotalsByGameType(
+): Map<string, GamblingTotals>;
+export function ledgerSummary(
   records: GamblingRecordForSummary[],
-): Array<GamblingTotals & { game_type: string }>;
-export function gamblingTotalsByMonth(
+  ledger: RecordLedger,
+  month: string | null,
+): {
+  hasRecords: boolean;
+  totals: GamblingTotals;
+  rows: Array<GamblingTotals & { key: string }>;
+};
+export function combinedSummary(
+  household: Pick<Summary, "total_income" | "total_expense" | "balance"> | null,
   records: GamblingRecordForSummary[],
-): Array<GamblingTotals & { month: string }>;
+): {
+  gambling: GamblingTotals;
+  fx: GamblingTotals;
+  totalIncome: number;
+  totalExpense: number;
+  totalBalance: number;
+};
 export function gamblingMonthRange(month: string): {
   from: string;
   to: string;

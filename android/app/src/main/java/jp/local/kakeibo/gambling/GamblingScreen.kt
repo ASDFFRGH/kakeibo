@@ -33,7 +33,6 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Casino
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -96,13 +95,14 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private val gameTypeSuggestions = listOf("パチンコ", "スロット", "競馬", "競艇", "競輪", "FX", "株", "その他")
+private val gameTypeSuggestions = listOf("パチンコ", "スロット", "競馬", "競艇", "競輪", "株", "その他")
 private const val GAMBLING_MONTH_PAGER_PAGE_COUNT = 2_401
 private const val GAMBLING_MONTH_PAGER_INITIAL_PAGE = GAMBLING_MONTH_PAGER_PAGE_COUNT / 2
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GamblingRoute(
+    ledger: RecordLedger,
     viewModel: GamblingViewModel = viewModel(),
     onFullscreenChange: (Boolean) -> Unit = {},
 ) {
@@ -137,6 +137,7 @@ fun GamblingRoute(
         }
         BackHandler(onBack = closeEditor)
         GamblingEditorPage(
+            ledger = ledger,
             current = editingRecord,
             initialDate = selectedDate,
             onClose = closeEditor,
@@ -157,7 +158,8 @@ fun GamblingRoute(
     if (summaryOpen) {
         BackHandler(onBack = { summaryOpen = false })
         GamblingSummaryPage(
-            records = state.records,
+            ledger = ledger,
+            ledgers = state.records,
             selectedMonth = selectedMonth,
             onMonthChange = { selectedMonthText = it.toString() },
             onBack = { summaryOpen = false },
@@ -173,7 +175,7 @@ fun GamblingRoute(
                 TopAppBar(
                     title = {
                         Text(
-                            if (trashOpen) "ギャンブルのゴミ箱" else "ギャンブル収支",
+                            if (trashOpen) "${ledger.label}のゴミ箱" else "${ledger.label}収支",
                             fontWeight = FontWeight.Bold,
                         )
                     },
@@ -187,16 +189,16 @@ fun GamblingRoute(
                     actions = {
                         if (!trashOpen) {
                             IconButton(onClick = { summaryOpen = true }) {
-                                Icon(Icons.Outlined.Assessment, "ギャンブル収支の集計を開く")
+                                Icon(Icons.Outlined.Assessment, "${ledger.label}収支の集計を開く")
                             }
                             IconButton(onClick = { trashOpen = true }) {
-                                Icon(Icons.Outlined.Delete, "ギャンブルのゴミ箱を開く")
+                                Icon(Icons.Outlined.Delete, "${ledger.label}のゴミ箱を開く")
                             }
                             IconButton(
                                 onClick = viewModel::sync,
                                 enabled = !state.syncing,
                             ) {
-                                Icon(Icons.Outlined.Sync, "ギャンブル収支を同期")
+                                Icon(Icons.Outlined.Sync, "ギャンブルとFXの収支を同期")
                             }
                         }
                     },
@@ -225,13 +227,13 @@ fun GamblingRoute(
     ) { padding ->
         if (trashOpen) {
             GamblingTrash(
-                records = state.deletedRecords,
+                records = state.deletedRecords[ledger],
                 onRestore = viewModel::restore,
                 modifier = Modifier.padding(padding),
             )
         } else {
             GamblingLedger(
-                records = state.records,
+                records = state.records[ledger],
                 selectedMonth = selectedMonth,
                 onMonthChange = { selectedMonthText = it.toString() },
                 selectedDate = selectedDate,
@@ -509,7 +511,7 @@ private fun GamblingCalendarAmount(text: String, color: Color) {
 
 @Composable
 private fun GamblingMonthlyBalance(records: List<GamblingRecordEntity>) {
-    val totals = remember(records) { calculateGamblingTotals(records) }
+    val totals = remember(records) { calculateLedgerTotals(records) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -533,40 +535,32 @@ private fun GamblingBalanceItem(label: String, amount: String, color: Color) {
 
 private enum class GamblingSummaryMode(val label: String) {
     MONTH("月別"),
-    ALL("全体"),
+    ALL("全期間"),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GamblingSummaryPage(
-    records: List<GamblingRecordEntity>,
+    ledger: RecordLedger,
+    ledgers: LedgerRecords,
     selectedMonth: YearMonth,
     onMonthChange: (YearMonth) -> Unit,
     onBack: () -> Unit,
 ) {
     var modeName by rememberSaveable { mutableStateOf(GamblingSummaryMode.MONTH.name) }
     val mode = GamblingSummaryMode.valueOf(modeName)
-    val monthGameTypes = remember(records, selectedMonth) {
-        calculateGamblingGameTypeSummaries(records, selectedMonth)
+    val month = selectedMonth.takeIf { mode == GamblingSummaryMode.MONTH }
+    val summary = remember(ledgers, ledger, month) {
+        calculateLedgerSummary(ledgers, ledger, month)
     }
-    val monthTotals = remember(monthGameTypes) {
-        GamblingTotals(
-            totalStake = monthGameTypes.sumOf { it.totals.totalStake },
-            totalPayout = monthGameTypes.sumOf { it.totals.totalPayout },
-            balance = monthGameTypes.sumOf { it.totals.balance },
-        )
-    }
-    val monthCount = remember(monthGameTypes) { monthGameTypes.sumOf { it.count } }
-    val allTotals = remember(records) { calculateGamblingTotals(records) }
-    val allCount = remember(records) { records.count { it.deletedAt == null } }
-    val months = remember(records) { calculateGamblingMonthSummaries(records) }
+    val monthFormat = remember { DateTimeFormatter.ofPattern("yyyy年M月") }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text("ギャンブル収支の集計", fontWeight = FontWeight.Bold) },
+                    title = { Text("${ledger.label}収支の集計", fontWeight = FontWeight.Bold) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "収支一覧に戻る")
@@ -598,46 +592,38 @@ private fun GamblingSummaryPage(
                         }
                     }
                 }
-                if (mode == GamblingSummaryMode.MONTH) {
-                    item { MonthSelector(selectedMonth = selectedMonth, onMonthChange = onMonthChange) }
-                    item {
-                        GamblingSummaryTotalsCard(
-                            title = "${selectedMonth.format(DateTimeFormatter.ofPattern("yyyy年M月"))}の合計",
-                            totals = monthTotals,
-                            count = monthCount,
-                        )
-                    }
-                    item { GamblingBreakdownHeader("種目別") }
-                    if (monthGameTypes.isEmpty()) {
-                        item { GamblingSummaryEmpty("この月の集計対象となる記録はありません") }
-                    } else {
-                        items(monthGameTypes, key = { it.gameType }) { summary ->
-                            GamblingBreakdownCard(
-                                title = summary.gameType,
-                                subtitle = "${summary.count}件",
-                                totals = summary.totals,
-                            )
-                        }
-                    }
+                if (month != null) {
+                    item { MonthSelector(selectedMonth = month, onMonthChange = onMonthChange) }
+                }
+                item {
+                    GamblingSummaryTotalsCard(
+                        title = if (month == null) "これまでの合計" else "${month.format(monthFormat)}の合計",
+                        totals = summary.totals,
+                        count = summary.count,
+                    )
+                }
+                item {
+                    GamblingBreakdownHeader(
+                        when {
+                            month == null -> "月別"
+                            ledger == RecordLedger.FX -> "取引日別"
+                            else -> "種目別"
+                        },
+                    )
+                }
+                if (summary.rows.isEmpty()) {
+                    item { GamblingSummaryEmpty("集計対象となる記録はありません") }
                 } else {
-                    item {
-                        GamblingSummaryTotalsCard(
-                            title = "これまでの合計",
-                            totals = allTotals,
-                            count = allCount,
+                    items(summary.rows, key = { it.key }) { row ->
+                        GamblingBreakdownCard(
+                            title = when {
+                                month == null -> YearMonth.parse(row.key).format(monthFormat)
+                                ledger == RecordLedger.FX -> formatDate(row.key)
+                                else -> row.key
+                            },
+                            subtitle = "${row.count}件",
+                            totals = row.totals,
                         )
-                    }
-                    item { GamblingBreakdownHeader("月別") }
-                    if (months.isEmpty()) {
-                        item { GamblingSummaryEmpty("集計対象となる記録はありません") }
-                    } else {
-                        items(months, key = { it.month.toString() }) { summary ->
-                            GamblingBreakdownCard(
-                                title = summary.month.format(DateTimeFormatter.ofPattern("yyyy年M月")),
-                                subtitle = "${summary.count}件",
-                                totals = summary.totals,
-                            )
-                        }
                     }
                 }
             }
@@ -646,7 +632,7 @@ private fun GamblingSummaryPage(
 }
 
 @Composable
-private fun GamblingSummaryTotalsCard(title: String, totals: GamblingTotals, count: Int) {
+private fun GamblingSummaryTotalsCard(title: String, totals: LedgerTotals, count: Int) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         modifier = Modifier.fillMaxWidth(),
@@ -688,7 +674,7 @@ private fun GamblingSummaryEmpty(message: String) {
 }
 
 @Composable
-private fun GamblingBreakdownCard(title: String, subtitle: String, totals: GamblingTotals) {
+private fun GamblingBreakdownCard(title: String, subtitle: String, totals: LedgerTotals) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -905,6 +891,7 @@ private fun GamblingTrash(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GamblingEditorPage(
+    ledger: RecordLedger,
     current: GamblingRecordEntity?,
     initialDate: LocalDate,
     onClose: () -> Unit,
@@ -914,7 +901,9 @@ private fun GamblingEditorPage(
     var date by remember(current?.uuid) {
         mutableStateOf(current?.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: initialDate)
     }
-    var gameType by remember(current?.uuid) { mutableStateOf(current?.gameType.orEmpty()) }
+    var gameType by remember(current?.uuid, ledger) {
+        mutableStateOf(current?.gameType ?: if (ledger == RecordLedger.FX) "FX" else "")
+    }
     var stake by remember(current?.uuid) { mutableStateOf(current?.stakeAmount?.toString() ?: "0") }
     var payout by remember(current?.uuid) { mutableStateOf(current?.payoutAmount?.toString() ?: "0") }
     var memo by remember(current?.uuid) { mutableStateOf(current?.memo.orEmpty()) }
@@ -922,7 +911,8 @@ private fun GamblingEditorPage(
     val stakeAmount = stake.toLongOrNull()
     val payoutAmount = payout.toLongOrNull()
     val amountsValid = stakeAmount != null && payoutAmount != null && (stakeAmount > 0 || payoutAmount > 0)
-    val valid = gameType.isNotBlank() && amountsValid
+    val wrongLedger = RecordLedger.forGameType(gameType) != ledger
+    val valid = !wrongLedger && gameType.isNotBlank() && amountsValid
     val context = LocalContext.current
 
     Scaffold(
@@ -931,7 +921,7 @@ private fun GamblingEditorPage(
             TopAppBar(
                 title = {
                     Text(
-                        if (current == null) "ギャンブル収支を追加" else "ギャンブル収支を編集",
+                        if (current == null) "${ledger.label}収支を追加" else "${ledger.label}収支を編集",
                         fontWeight = FontWeight.Bold,
                     )
                 },
@@ -978,21 +968,26 @@ private fun GamblingEditorPage(
                     Text(date.format(DateTimeFormatter.ofPattern("yyyy年M月d日")))
                 }
 
-                OutlinedTextField(
-                    value = gameType,
-                    onValueChange = { gameType = it.take(80) },
-                    label = { Text("種目") },
-                    supportingText = { Text("例：パチンコ、競馬、オンラインカジノ") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(gameTypeSuggestions) { suggestion ->
-                        FilterChip(
-                            selected = gameType == suggestion,
-                            onClick = { gameType = suggestion },
-                            label = { Text(suggestion) },
-                        )
+                if (ledger == RecordLedger.GAMBLING) {
+                    OutlinedTextField(
+                        value = gameType,
+                        onValueChange = { gameType = it.take(80) },
+                        label = { Text("種目") },
+                        isError = wrongLedger,
+                        supportingText = {
+                            Text(if (wrongLedger) "FXは「FX」タブから登録してください" else "例：パチンコ、競馬、オンラインカジノ")
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(gameTypeSuggestions) { suggestion ->
+                            FilterChip(
+                                selected = gameType == suggestion,
+                                onClick = { gameType = suggestion },
+                                label = { Text(suggestion) },
+                            )
+                        }
                     }
                 }
 

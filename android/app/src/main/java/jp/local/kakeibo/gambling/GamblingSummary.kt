@@ -4,22 +4,22 @@ import jp.local.kakeibo.data.GamblingRecordEntity
 import java.time.LocalDate
 import java.time.YearMonth
 
-data class GamblingTotals(
+data class LedgerTotals(
     val totalStake: Long,
     val totalPayout: Long,
     val balance: Long,
 )
 
-data class GamblingGameTypeSummary(
-    val gameType: String,
-    val totals: GamblingTotals,
+data class LedgerBreakdown(
+    val key: String,
+    val totals: LedgerTotals,
     val count: Int,
 )
 
-data class GamblingMonthSummary(
-    val month: YearMonth,
-    val totals: GamblingTotals,
+data class LedgerSummary(
+    val totals: LedgerTotals,
     val count: Int,
+    val rows: List<LedgerBreakdown>,
 )
 
 enum class GamblingInputError(
@@ -53,7 +53,7 @@ fun requireValidGamblingInput(
     require(error == null) { error?.message.orEmpty() }
 }
 
-fun calculateGamblingTotals(records: Iterable<GamblingRecordEntity>): GamblingTotals {
+fun calculateLedgerTotals(records: Iterable<GamblingRecordEntity>): LedgerTotals {
     var totalStake = 0L
     var totalPayout = 0L
     records.forEach { record ->
@@ -62,36 +62,41 @@ fun calculateGamblingTotals(records: Iterable<GamblingRecordEntity>): GamblingTo
             totalPayout += record.payoutAmount
         }
     }
-    return GamblingTotals(
+    return LedgerTotals(
         totalStake = totalStake,
         totalPayout = totalPayout,
         balance = totalPayout - totalStake,
     )
 }
 
-/** Active records for [month], grouped by game type in a stable, useful order. */
-fun calculateGamblingGameTypeSummaries(
-    records: Iterable<GamblingRecordEntity>,
-    month: YearMonth,
-): List<GamblingGameTypeSummary> =
-    records
-        .filter { record -> record.deletedAt == null && record.yearMonthOrNull() == month }
-        .groupBy { it.gameType.trim().ifBlank { "未分類" } }
-        .map { (gameType, gameRecords) ->
-            GamblingGameTypeSummary(gameType, calculateGamblingTotals(gameRecords), gameRecords.size)
-        }
-        .sortedWith(compareByDescending<GamblingGameTypeSummary> { it.totals.totalStake }.thenBy { it.gameType })
+/** All-time reports group by month. Monthly reports group games by type and FX by trading day. */
+fun calculateLedgerSummary(
+    ledgers: LedgerRecords,
+    ledger: RecordLedger,
+    month: YearMonth? = null,
+): LedgerSummary {
+    val selected = ledgers[ledger].filter {
+        it.deletedAt == null && (month == null || it.yearMonthOrNull() == month)
+    }
+    val rows = when {
+        month == null ->
+            selected.breakdownBy { it.yearMonthOrNull()?.toString() }.sortedByDescending { it.key }
+        ledger == RecordLedger.FX ->
+            selected.breakdownBy { it.date }.sortedByDescending { it.key }
+        else ->
+            selected.breakdownBy { it.gameType.trim().ifBlank { "未分類" } }
+                .sortedWith(compareByDescending<LedgerBreakdown> { it.totals.totalStake }.thenBy { it.key })
+    }
+    return LedgerSummary(calculateLedgerTotals(selected), selected.size, rows)
+}
 
-/** Active records grouped by month, newest month first. Invalid legacy dates are skipped. */
-fun calculateGamblingMonthSummaries(records: Iterable<GamblingRecordEntity>): List<GamblingMonthSummary> =
-    records
-        .filter { it.deletedAt == null }
-        .mapNotNull { record -> record.yearMonthOrNull()?.let { it to record } }
-        .groupBy({ it.first }, { it.second })
-        .map { (month, monthRecords) ->
-            GamblingMonthSummary(month, calculateGamblingTotals(monthRecords), monthRecords.size)
-        }
-        .sortedByDescending { it.month }
+private fun List<GamblingRecordEntity>.breakdownBy(
+    key: (GamblingRecordEntity) -> String?,
+): List<LedgerBreakdown> =
+    groupBy(key).mapNotNull { (name, group) ->
+        // An invalid legacy date must not introduce a fictitious month.
+        name?.let { LedgerBreakdown(it, calculateLedgerTotals(group), group.size) }
+    }
 
 private fun GamblingRecordEntity.yearMonthOrNull(): YearMonth? =
     runCatching { YearMonth.from(LocalDate.parse(date)) }.getOrNull()

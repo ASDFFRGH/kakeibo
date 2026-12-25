@@ -15,7 +15,8 @@ import { api, GamblingRecord, Summary, SummaryPeriod } from "../../lib/api";
 import { localToday } from "../../lib/calendar-date.mjs";
 import {
   gamblingMonthRange,
-  gamblingTotals,
+  combinedSummary,
+  ledgerLabels,
   shiftGamblingMonth,
 } from "../../lib/gambling-records.mjs";
 import { resolveMonth } from "../../lib/summary-period.mjs";
@@ -56,14 +57,14 @@ function CombinedSummaryPage() {
         period === "month"
           ? gamblingMonthRange(month)
           : { from: `${year}-01-01`, to: `${year}-12-31` };
-      const [summary, gambling] = await Promise.all([
+      const [summary, ledgerRecords] = await Promise.all([
         api.summary(period, period === "month" ? `${month}-01` : from),
         api.gamblingRecords(
           `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
         ),
       ]);
       setHousehold(summary);
-      setRecords(gambling);
+      setRecords(ledgerRecords);
     } catch (reason) {
       setError(
         reason instanceof Error ? reason.message : "集計の読込に失敗しました",
@@ -76,11 +77,11 @@ function CombinedSummaryPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  const gambling = useMemo(() => gamblingTotals(records), [records]);
+  const { gambling, fx, totalBalance, totalIncome, totalExpense } = useMemo(
+    () => combinedSummary(household, records),
+    [household, records],
+  );
   const householdBalance = household?.balance ?? 0;
-  const totalBalance = householdBalance + gambling.balance;
-  const totalIncome = (household?.total_income ?? 0) + gambling.payout;
-  const totalExpense = (household?.total_expense ?? 0) + gambling.stake;
   const shift = (amount: number) => {
     if (period === "month") {
       setMonth(shiftGamblingMonth(month, amount));
@@ -112,7 +113,7 @@ function CombinedSummaryPage() {
       <LedgerNavigation active="combined" month={month} />
       <section className="combined-summary-heading">
         <div>
-          <span>家計簿とギャンブル収支を合算</span>
+          <span>家計簿・ギャンブル・FXの収支を合算</span>
           <h1>全体の収支</h1>
         </div>
         <div className="combined-period-controls" aria-label="集計期間">
@@ -218,36 +219,43 @@ function CombinedSummaryPage() {
                 </div>
               </dl>
             </article>
-            <article>
-              <div>
-                <h2>ギャンブル</h2>
-                <Link
-                  href={`/gambling/summary?scope=${period === "month" ? "month" : "all"}&month=${month}`}
-                >
-                  {period === "month" ? "ギャンブル集計へ" : "全期間の集計へ"}
-                </Link>
-              </div>
-              <dl>
-                <div>
-                  <dt>投資額</dt>
-                  <dd className="expense-amount">
-                    {money.format(gambling.stake)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>回収額</dt>
-                  <dd className="income-amount">
-                    {money.format(gambling.payout)}
-                  </dd>
-                </div>
-                <div>
-                  <dt>収支</dt>
-                  <dd className={amountClass(gambling.balance)}>
-                    {signedMoney(gambling.balance)}
-                  </dd>
-                </div>
-              </dl>
-            </article>
+            {(["gambling", "fx"] as const).map((ledger) => {
+              const totals = ledger === "fx" ? fx : gambling;
+              return (
+                <article key={ledger}>
+                  <div>
+                    <h2>{ledgerLabels[ledger]}</h2>
+                    <Link
+                      href={`/${ledger}/summary?scope=${period === "month" ? "month" : "all"}&month=${month}`}
+                    >
+                      {period === "month"
+                        ? `${ledgerLabels[ledger]}集計へ`
+                        : "全期間の集計へ"}
+                    </Link>
+                  </div>
+                  <dl>
+                    <div>
+                      <dt>投資額</dt>
+                      <dd className="expense-amount">
+                        {money.format(totals.stake)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>回収額</dt>
+                      <dd className="income-amount">
+                        {money.format(totals.payout)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>収支</dt>
+                      <dd className={amountClass(totals.balance)}>
+                        {signedMoney(totals.balance)}
+                      </dd>
+                    </div>
+                  </dl>
+                </article>
+              );
+            })}
           </section>
         </>
       )}

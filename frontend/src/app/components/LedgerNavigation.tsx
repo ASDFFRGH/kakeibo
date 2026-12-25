@@ -1,11 +1,12 @@
-import { BarChart3, Dices, WalletCards } from "lucide-react";
+import { BarChart3, Dices, TrendingUp, WalletCards } from "lucide-react";
 import Link from "next/link";
+import type { RecordLedger } from "../../lib/gambling-records.mjs";
 
 export function LedgerNavigation({
   active,
   month,
 }: {
-  active: "household" | "gambling" | "combined";
+  active: "household" | RecordLedger | "combined";
   month?: string;
 }) {
   const query = month ? `?month=${encodeURIComponent(month)}` : "";
@@ -27,6 +28,14 @@ export function LedgerNavigation({
       >
         <Dices size={18} />
         ギャンブル
+      </Link>
+      <Link
+        className={active === "fx" ? "active" : ""}
+        aria-current={active === "fx" ? "page" : undefined}
+        href={`/fx${query}`}
+      >
+        <TrendingUp size={18} />
+        FX
       </Link>
       <Link
         className={active === "combined" ? "active" : ""}

@@ -76,6 +76,32 @@ class CombinedSummaryCalculatorTest {
         assertEquals(2, result.combined.recordCount)
     }
 
+    @Test
+    fun `monthly and yearly totals count FX exactly once and preserve household and gambling subtotals`() {
+        val records = listOf(
+            gambling("horse", "2026-02-01", 500, 0),
+            gambling("trade", "2026-02-28", 100, 750).copy(gameType = " ｆX "),
+            gambling("later", "2026-03-01", 300, 0).copy(gameType = "FX"),
+            gambling("outside", "2025-12-31", 100, 0).copy(gameType = "FX"),
+            gambling("deleted", "2026-02-09", 0, 900, deletedAt = "deleted").copy(gameType = "FX"),
+        )
+        fun summary(period: SummaryPeriod) = CombinedSummaryCalculator.calculate(
+            period,
+            LocalDate.parse("2026-02-12"),
+            listOf(expense("food", "2026-02-01", 100)),
+            records,
+        )
+
+        val month = summary(SummaryPeriod.MONTH)
+        assertEquals(CombinedTotals(0, 100, -100, 1), month.household)
+        assertEquals(CombinedTotals(0, 500, -500, 1), month.gambling)
+        assertEquals(CombinedTotals(750, 100, 650, 1), month.fx)
+        assertEquals(CombinedTotals(750, 700, 50, 3), month.combined)
+        val year = summary(SummaryPeriod.YEAR)
+        assertEquals(CombinedTotals(750, 400, 350, 2), year.fx)
+        assertEquals(CombinedTotals(750, 1_000, -250, 4), year.combined)
+    }
+
     private fun expense(
         uuid: String,
         date: String,

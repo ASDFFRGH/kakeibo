@@ -12,13 +12,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 data class GamblingUiState(
-    val records: List<GamblingRecordEntity> = emptyList(),
-    val deletedRecords: List<GamblingRecordEntity> = emptyList(),
+    val records: LedgerRecords = LedgerRecords(),
+    val deletedRecords: LedgerRecords = LedgerRecords(),
     val syncing: Boolean = false,
     val message: String? = null,
 )
@@ -30,7 +31,11 @@ class GamblingViewModel(
     private val syncStatus = MutableStateFlow(false to null as String?)
 
     val state =
-        combine(repository.records, repository.deletedRecords, syncStatus) { records, deleted, status ->
+        combine(
+            repository.records.map(::LedgerRecords),
+            repository.deletedRecords.map(::LedgerRecords),
+            syncStatus,
+        ) { records, deleted, status ->
             GamblingUiState(
                 records = records,
                 deletedRecords = deleted,
@@ -60,7 +65,7 @@ class GamblingViewModel(
             syncStatus.value =
                 try {
                     repository.sync()
-                    false to "ギャンブル収支を同期しました"
+                    false to "ギャンブルとFXの収支を同期しました"
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     Log.e("GamblingSync", "同期に失敗しました: ${BuildConfig.API_BASE_URL}", error)

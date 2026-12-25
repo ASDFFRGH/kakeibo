@@ -3,6 +3,9 @@ package jp.local.kakeibo.summary
 import jp.local.kakeibo.data.ExpenseEntity
 import jp.local.kakeibo.data.GamblingRecordEntity
 import jp.local.kakeibo.data.TransactionType
+import jp.local.kakeibo.gambling.LedgerRecords
+import jp.local.kakeibo.gambling.RecordLedger
+import jp.local.kakeibo.gambling.calculateLedgerTotals
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
@@ -21,16 +24,11 @@ data class CombinedSummaryResult(
     val to: LocalDate,
     val household: CombinedTotals,
     val gambling: CombinedTotals,
+    val fx: CombinedTotals,
     val combined: CombinedTotals,
 )
 
-/**
- * Calculates household and gambling cash flow over the same month or year.
- *
- * A gambling record can contribute to both sides: its stake is an expense and
- * its payout is income. [CombinedTotals.recordCount] counts source
- * records, so one gambling record is counted once even when it has both amounts.
- */
+/** Stakes are expenses and payouts are income. Count each source record exactly once. */
 object CombinedSummaryCalculator {
     fun calculate(
         period: SummaryPeriod,
@@ -40,13 +38,20 @@ object CombinedSummaryCalculator {
     ): CombinedSummaryResult {
         val (from, to) = bounds(period, anchorDate)
         val household = householdMetrics(expenses, from, to)
-        val gambling = gamblingMetrics(gamblingRecords, from, to)
+        val ledgers = LedgerRecords(
+            gamblingRecords.filter { record ->
+                val date = record.date.toLocalDateOrNull()
+                record.deletedAt == null && date != null && date in from..to
+            },
+        )
+        val gambling = ledgerMetrics(ledgers[RecordLedger.GAMBLING])
+        val fx = ledgerMetrics(ledgers[RecordLedger.FX])
         val combined =
             CombinedTotals(
-                totalIncome = household.totalIncome + gambling.totalIncome,
-                totalExpense = household.totalExpense + gambling.totalExpense,
-                balance = household.balance + gambling.balance,
-                recordCount = household.recordCount + gambling.recordCount,
+                totalIncome = household.totalIncome + gambling.totalIncome + fx.totalIncome,
+                totalExpense = household.totalExpense + gambling.totalExpense + fx.totalExpense,
+                balance = household.balance + gambling.balance + fx.balance,
+                recordCount = household.recordCount + gambling.recordCount + fx.recordCount,
             )
 
         return CombinedSummaryResult(
@@ -56,6 +61,7 @@ object CombinedSummaryCalculator {
             to = to,
             household = household,
             gambling = gambling,
+            fx = fx,
             combined = combined,
         )
     }
@@ -78,23 +84,9 @@ object CombinedSummaryCalculator {
         return metrics(income, expense, count)
     }
 
-    private fun gamblingMetrics(
-        records: Iterable<GamblingRecordEntity>,
-        from: LocalDate,
-        to: LocalDate,
-    ): CombinedTotals {
-        var income = 0L
-        var expense = 0L
-        var count = 0
-        records.forEach { record ->
-            val date = record.date.toLocalDateOrNull()
-            if (record.deletedAt != null || date == null || date < from || date > to) return@forEach
-
-            expense += record.stakeAmount
-            income += record.payoutAmount
-            count++
-        }
-        return metrics(income, expense, count)
+    private fun ledgerMetrics(records: List<GamblingRecordEntity>): CombinedTotals {
+        val totals = calculateLedgerTotals(records)
+        return metrics(totals.totalPayout, totals.totalStake, records.size)
     }
 
     private fun metrics(income: Long, expense: Long, count: Int) =

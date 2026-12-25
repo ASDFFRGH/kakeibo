@@ -2,6 +2,8 @@ package jp.local.kakeibo.data
 
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonParser
+import jp.local.kakeibo.gambling.LedgerRecords
+import jp.local.kakeibo.gambling.RecordLedger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -53,5 +55,38 @@ class GamblingSyncContractTest {
         )
         assertFalse(encodedRecord.has("is_synced"))
         assertTrue(json.get("last_synced_at").isJsonPrimitive)
+    }
+
+    @Test
+    fun `legacy FX survives sync decoding and restoration without changing ledger or identity`() {
+        val gson = GsonBuilder().excludeFieldsWithoutExposeAnnotation().create()
+        val response = gson.fromJson(
+            """
+            {
+              "success": true, "server_time": "2026-09-05T00:00:00Z", "synced": [],
+              "data": { "records": [{
+                "uuid": "40000000-0000-4000-8000-000000000002",
+                "date": "2026-09-04", "stake_amount": 1000, "payout_amount": 1500,
+                "game_type": "Ｆｘ", "memo": "ドル円",
+                "created_at": "2026-09-04T00:00:00Z",
+                "updated_at": "2026-09-04T00:01:00Z",
+                "deleted_at": "2026-09-04T00:01:00Z"
+              }]}
+            }
+            """.trimIndent(),
+            GamblingSyncResponse::class.java,
+        )
+        val trash = LedgerRecords(response.data.records)
+        assertTrue(trash[RecordLedger.GAMBLING].isEmpty())
+        val deleted = trash[RecordLedger.FX].single().copy(isSynced = true)
+        val restored = deleted.restoredAt("2026-09-06T00:00:00Z")
+        assertEquals(deleted.copy(updatedAt = restored.updatedAt, deletedAt = null, isSynced = false), restored)
+        val outgoing = gson.toJsonTree(GamblingSyncRequest(response.serverTime, listOf(restored))).asJsonObject
+        val record = outgoing.getAsJsonArray("records").single().asJsonObject
+        assertEquals("40000000-0000-4000-8000-000000000002", record["uuid"].asString)
+        assertEquals("Ｆｘ", record["game_type"].asString)
+        assertEquals("ドル円", record["memo"].asString)
+        assertFalse(record.has("deleted_at"))
+        assertFalse(record.has("is_synced"))
     }
 }

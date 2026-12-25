@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Casino
@@ -25,11 +26,13 @@ import androidx.compose.ui.Modifier
 import jp.local.kakeibo.KakeiboScreen
 import jp.local.kakeibo.CombinedSummaryRoute
 import jp.local.kakeibo.gambling.GamblingRoute
+import jp.local.kakeibo.gambling.RecordLedger
 import jp.local.kakeibo.update.AppUpdateCoordinator
 
 enum class AppTab {
     HOUSEHOLD,
     GAMBLING,
+    FX,
     COMBINED_SUMMARY,
 }
 
@@ -70,6 +73,15 @@ fun KakeiboApp() {
                         label = { Text("ギャンブル") },
                     )
                     NavigationBarItem(
+                        selected = selectedTab == AppTab.FX,
+                        onClick = {
+                            selectedTabName = AppTab.FX.name
+                            fullscreen = false
+                        },
+                        icon = { Icon(Icons.AutoMirrored.Outlined.TrendingUp, contentDescription = null) },
+                        label = { Text("FX") },
+                    )
+                    NavigationBarItem(
                         selected = selectedTab == AppTab.COMBINED_SUMMARY,
                         onClick = {
                             selectedTabName = AppTab.COMBINED_SUMMARY.name
@@ -91,7 +103,8 @@ fun KakeiboApp() {
             stateHolder.SaveableStateProvider(selectedTab.name) {
                 when (selectedTab) {
                     AppTab.HOUSEHOLD -> KakeiboScreen(onFullscreenChange = { fullscreen = it })
-                    AppTab.GAMBLING -> GamblingRoute(onFullscreenChange = { fullscreen = it })
+                    AppTab.GAMBLING -> GamblingRoute(RecordLedger.GAMBLING, onFullscreenChange = { fullscreen = it })
+                    AppTab.FX -> GamblingRoute(RecordLedger.FX, onFullscreenChange = { fullscreen = it })
                     AppTab.COMBINED_SUMMARY -> CombinedSummaryRoute()
                 }
             }

@@ -193,6 +193,15 @@ private fun CombinedSummaryContent(
             )
         }
         item {
+            SummaryTotalsCard(
+                title = "FX",
+                totals = summary.fx,
+                incomeLabel = "回収",
+                expenseLabel = "投資",
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+            )
+        }
+        item {
             Text(
                 "合計の収入には回収額、支出には投資額を含みます。",
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
