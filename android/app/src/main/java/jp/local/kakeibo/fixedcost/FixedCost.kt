@@ -40,13 +40,25 @@ data class FixedCost(
 internal data class PaymentCandidate(val cost: FixedCost, val month: YearMonth) {
     val uuid = cost.expenseId(month)
 
-    fun validatePayment(date: LocalDate, amount: Long) {
-        require(cost.active && cost.startsBy(month)) { "対象月と設定を確認してください" }
+    fun validatePayment(date: LocalDate, amount: Long, currentMonth: YearMonth) {
+        require(cost.active && cost.startsBy(month) && month <= currentMonth) { "対象月と設定を確認してください" }
         require(amount > 0 && YearMonth.from(date) == month) { "対象月内の支払日と1円以上の金額を入力してください" }
         require(cost.amount == null || (amount == cost.amount && date == cost.dueDate(month))) {
             "金額と支払日を再確認してください"
         }
     }
+}
+
+// The current month also acts as the settings list. Keep historical payments visible after a start date edit.
+internal fun costsForMonth(
+    costs: List<FixedCost>,
+    month: YearMonth,
+    current: YearMonth,
+    expenses: Map<String, ExpenseEntity>,
+): List<FixedCost> = if (month == current) {
+    costs.sortedBy { if (it.startsBy(month)) "" else it.startMonth }
+} else {
+    costs.filter { it.startsBy(month) || it.expenseId(month) in expenses }
 }
 
 // Always finish checking the previous month before suggesting the current month's fixed amounts.

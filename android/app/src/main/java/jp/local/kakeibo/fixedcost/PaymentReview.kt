@@ -193,7 +193,10 @@ internal fun PaymentDialog(
     )
 }
 
-internal suspend fun saveError(write: suspend () -> Unit): String? = try {
+internal suspend fun saveError(
+    failureMessage: String = "保存できませんでした。もう一度お試しください",
+    write: suspend () -> Unit,
+): String? = try {
     write()
     null
 } catch (error: CancellationException) {
@@ -201,5 +204,5 @@ internal suspend fun saveError(write: suspend () -> Unit): String? = try {
 } catch (error: IllegalArgumentException) {
     error.message ?: "入力内容を確認してください"
 } catch (error: Exception) {
-    "保存できませんでした。もう一度お試しください"
+    failureMessage
 }

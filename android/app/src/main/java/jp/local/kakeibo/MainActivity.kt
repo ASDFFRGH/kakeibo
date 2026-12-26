@@ -196,6 +196,8 @@ class MainViewModel(
 
     internal suspend fun saveFixedCost(cost: FixedCost) = fixedCosts.save(cost)
 
+    internal suspend fun deleteFixedCost(cost: FixedCost) = fixedCosts.delete(cost)
+
     internal suspend fun recordPayment(candidate: PaymentCandidate, date: LocalDate, amount: Long) =
         fixedCosts.record(candidate, date, amount)
 
@@ -351,6 +353,7 @@ fun KakeiboScreen(
         FixedCostScreen(
             state = state,
             onSave = viewModel::saveFixedCost,
+            onDelete = viewModel::deleteFixedCost,
             onRecord = viewModel::recordPayment,
             currentMonth = currentMonth,
             onLater = { deferred = deferred + it },

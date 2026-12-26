@@ -282,9 +282,17 @@ internal fun FixedCostEditor(
                 if (category == null) {
                     Text("カテゴリは家計簿のメニューから追加できます", style = MaterialTheme.typography.bodySmall)
                 }
+                val startMonth = YearMonth.parse(start)
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("開始月", Modifier.padding(end = 20.dp))
-                    MonthSelector(YearMonth.parse(start), currentMonth) { start = it.toString() }
+                    MonthSelector(startMonth) { start = it.toString() }
+                }
+                if (startMonth > currentMonth) {
+                    Text(
+                        "開始月までは、支払いの確認や入力漏れのお知らせはありません。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
                 }
                 if (cost != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -311,7 +319,7 @@ internal fun FixedCostEditor(
                             scope.launch {
                                 error = saveError { onSave(settings) }
                                 saving = false
-                                if (error == null) onSaved(YearMonth.parse(settings.startMonth))
+                                if (error == null) onSaved(startMonth)
                             }
                         }
                     },

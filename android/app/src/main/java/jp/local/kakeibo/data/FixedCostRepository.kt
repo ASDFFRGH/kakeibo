@@ -2,6 +2,7 @@ package jp.local.kakeibo.data
 
 import androidx.room.Dao
 import androidx.room.Database
+import androidx.room.Delete
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
+import java.time.YearMonth
 
 @Dao
 internal interface FixedCostDao {
@@ -26,6 +28,9 @@ internal interface FixedCostDao {
 
     @Upsert
     suspend fun save(cost: FixedCost)
+
+    @Delete
+    suspend fun delete(cost: FixedCost)
 }
 
 // Deliberately separate from the versioned, synchronized household database.
@@ -49,10 +54,20 @@ internal class FixedCostRepository(
         definitions.save(cost)
     }
 
+    suspend fun delete(cost: FixedCost) = writes.withLock {
+        requireCurrent(cost)
+        // Only remove the local definition. Its payments remain ordinary, independently synced expenses.
+        definitions.delete(cost)
+    }
+
+    private suspend fun requireCurrent(cost: FixedCost) {
+        require(cost == definitions.find(cost.id)) { "設定が変わりました。もう一度確認してください" }
+    }
+
     suspend fun record(candidate: PaymentCandidate, date: LocalDate, amount: Long) = writes.withLock {
         val cost = candidate.cost
-        require(cost == definitions.find(cost.id)) { "設定が変わりました。もう一度確認してください" }
-        candidate.validatePayment(date, amount)
+        requireCurrent(cost)
+        candidate.validatePayment(date, amount, YearMonth.now())
         household.withTransaction {
             checkCategory(cost)
             // Include trashed rows. Reusing a deleted ID would silently overwrite a recoverable payment.

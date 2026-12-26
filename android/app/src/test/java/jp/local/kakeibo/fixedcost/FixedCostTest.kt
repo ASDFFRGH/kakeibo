@@ -59,6 +59,82 @@ class FixedCostTest {
     }
 
     @Test
+    fun futureJanuaryStartHasNoDecemberWarningThenCarriesVariableJanuaryIntoFebruary() {
+        val fixed = cost("future-rent", "2027-01", 80_000, 25)
+        val variable = cost("future-water", "2027-01", null, null)
+        val december = ym(2026, 12)
+        val january = ym(2027, 1)
+        val february = ym(2027, 2)
+
+        assertNull(nextPayment(listOf(fixed, variable), december, emptyMap(), emptySet()))
+        assertEquals(fixed.id, nextPayment(listOf(fixed, variable), january, emptyMap(), emptySet())?.cost?.id)
+
+        val januaryFixed = expense(fixed.expenseId(january), january, 80_000)
+        assertNull(nextPayment(listOf(fixed, variable), january, mapOf(januaryFixed.uuid to januaryFixed), emptySet()))
+
+        val januaryVariableCandidate = nextPayment(
+            listOf(fixed, variable),
+            february,
+            mapOf(januaryFixed.uuid to januaryFixed),
+            emptySet(),
+        )
+        assertEquals(variable.id, januaryVariableCandidate?.cost?.id)
+        assertEquals(january, januaryVariableCandidate?.month)
+
+        val januaryVariable = expense(variable.expenseId(january), january, 2_000)
+        val februaryFixed = expense(fixed.expenseId(february), february, 80_000)
+        assertNull(
+            nextPayment(
+                listOf(fixed, variable),
+                february,
+                mapOf(
+                    januaryFixed.uuid to januaryFixed,
+                    januaryVariable.uuid to januaryVariable,
+                    februaryFixed.uuid to februaryFixed,
+                ),
+                emptySet(),
+            ),
+        )
+    }
+
+    @Test
+    fun futureSettingsAreEditableButCannotBeRecordedEarly() {
+        val december = ym(2026, 12)
+        val january = december.plusMonths(1)
+        val fixed = cost("rent", "2027-01", 80_000, 25)
+        val variable = cost("power", "2027-01", null, null)
+        val costs = listOf(fixed, variable)
+
+        assertEquals(costs, costsForMonth(costs, december, december, emptyMap()))
+        assertTrue(costsForMonth(costs, december.minusMonths(1), december, emptyMap()).isEmpty())
+        costs.forEach { cost ->
+            cost.validate()
+            assertThrows(IllegalArgumentException::class.java) {
+                PaymentCandidate(cost, december).validatePayment(december.atDay(25), 80_000, december)
+            }
+            val first = PaymentCandidate(cost, january)
+            assertThrows(IllegalArgumentException::class.java) {
+                first.validatePayment(january.atDay(25), 80_000, december)
+            }
+            first.validatePayment(january.atDay(25), 80_000, january)
+        }
+    }
+
+    @Test
+    fun movingStartMonthLaterKeepsHistoricalPaymentVisible() {
+        val original = cost("future-rent", "2027-01", 80_000, 25)
+        val moved = original.copy(startMonth = "2027-02")
+        val january = ym(2027, 1)
+        val payment = expense(original.expenseId(january), january, 80_000)
+
+        assertEquals(payment.uuid, moved.expenseId(january))
+        assertEquals(
+            listOf(moved),
+            costsForMonth(listOf(moved), january, ym(2027, 2), mapOf(payment.uuid to payment)),
+        )
+    }
+
+    @Test
     fun januaryDeferralUsesDecemberKeyAndDoesNotLeakAcrossMonths() {
         val cost = cost("rent", "2025-01", 80_000, 31)
         val december = cost.expenseId(ym(2025, 12))
@@ -103,6 +179,23 @@ class FixedCostTest {
     }
 
     @Test
+    fun recreatingDeletedCostWithSameNameDoesNotInheritPaymentsOrDeferrals() {
+        val current = ym(2027, 2)
+        val previous = current.minusMonths(1)
+        val deleted = FixedCost("old", "電気代", "utilities", "2027-01", null, null)
+        val paid = expense(deleted.expenseId(previous), previous, 6_280).copy(memo = deleted.name)
+        val payments = mapOf(paid.uuid to paid)
+        val deferred = setOf(deleted.expenseId(previous))
+        assertNull(nextPayment(emptyList(), current, payments, emptySet()))
+        assertTrue(costsForMonth(emptyList(), previous, current, payments).isEmpty())
+
+        val recreated = deleted.copy(id = "new")
+        val reminder = nextPayment(listOf(recreated), current, payments, deferred)
+        assertEquals(PaymentCandidate(recreated, previous), reminder)
+        assertNotEquals(paid.uuid, reminder?.uuid)
+    }
+
+    @Test
     fun renamingItemKeepsPaymentUuidWhenStableIdIsRetained() {
         val original = FixedCost("rent", "家賃", "category", "2026-01", 80_000, 25)
         val renamed = original.copy(name = "住居費")
@@ -115,9 +208,9 @@ class FixedCostTest {
         val candidate = PaymentCandidate(cost("water", "2026-01", null, null), ym(2026, 2))
 
         assertThrows(IllegalArgumentException::class.java) {
-            candidate.validatePayment(LocalDate.of(2026, 2, 1), 0)
+            candidate.validatePayment(LocalDate.of(2026, 2, 1), 0, candidate.month)
         }
-        candidate.validatePayment(LocalDate.of(2026, 2, 1), 1)
+        candidate.validatePayment(LocalDate.of(2026, 2, 1), 1, candidate.month)
     }
 
     @Test
@@ -166,13 +259,13 @@ class FixedCostTest {
         val candidate = PaymentCandidate(cost("rent", "2026-01", 80_000, 25), ym(2026, 2))
 
         assertThrows(IllegalArgumentException::class.java) {
-            candidate.validatePayment(LocalDate.of(2026, 2, 24), 80_000)
+            candidate.validatePayment(LocalDate.of(2026, 2, 24), 80_000, candidate.month)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            candidate.validatePayment(LocalDate.of(2026, 2, 25), 79_999)
+            candidate.validatePayment(LocalDate.of(2026, 2, 25), 79_999, candidate.month)
         }
         assertThrows(IllegalArgumentException::class.java) {
-            candidate.validatePayment(LocalDate.of(2026, 3, 25), 80_000)
+            candidate.validatePayment(LocalDate.of(2026, 3, 25), 80_000, candidate.month)
         }
     }
 

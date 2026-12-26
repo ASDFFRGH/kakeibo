@@ -2,6 +2,8 @@ package jp.local.kakeibo.fixedcost
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +13,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
@@ -19,6 +23,7 @@ import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventRepeat
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -34,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +51,7 @@ import jp.local.kakeibo.category.categoryIcon
 import jp.local.kakeibo.category.forTransactionType
 import jp.local.kakeibo.data.ExpenseEntity
 import jp.local.kakeibo.data.TransactionType
+import kotlinx.coroutines.launch
 import java.time.YearMonth
 import java.util.Locale
 
@@ -61,6 +68,7 @@ internal fun expenseIndex(state: UiState) = remember(state.expenses, state.delet
 internal fun FixedCostScreen(
     state: UiState,
     onSave: suspend (FixedCost) -> Unit,
+    onDelete: suspend (FixedCost) -> Unit,
     onRecord: RecordPayment,
     currentMonth: YearMonth,
     onLater: (String) -> Unit,
@@ -73,9 +81,10 @@ internal fun FixedCostScreen(
     val costs = state.fixedCosts
     val expenses = expenseIndex(state)
     var monthText by rememberSaveable(currentMonth) { mutableStateOf(currentMonth.toString()) }
-    val month = YearMonth.parse(monthText)
+    val month = minOf(YearMonth.parse(monthText), currentMonth)
     var editId by rememberSaveable { mutableStateOf<String?>(null) }
     var review by remember { mutableStateOf<PaymentCandidate?>(null) }
+    var pendingDeletion by remember { mutableStateOf<FixedCost?>(null) }
     BackHandler(onBack = onClose)
     if (editId != null) {
         val cost = costs.find { it.id == editId }
@@ -84,7 +93,7 @@ internal fun FixedCostScreen(
                 cost, categories, currentMonth, onSave,
                 onClose = { editId = null },
                 onSaved = { start ->
-                    if (month < start) monthText = start.toString()
+                    if (month < start) monthText = minOf(start, currentMonth).toString()
                     editId = null
                 },
             )
@@ -134,11 +143,11 @@ internal fun FixedCostScreen(
                 item {
                     MonthSelector(month, currentMonth) { monthText = it.toString() }
                 }
-                val started = costs.filter { it.startsBy(month) || it.expenseId(month) in expenses }
-                if (started.isEmpty()) {
+                val visible = costsForMonth(costs, month, currentMonth, expenses)
+                if (visible.isEmpty()) {
                     item { Text("この月に開始済みの固定費はありません") }
                 }
-                items(started, key = { it.id }) { cost ->
+                items(visible, key = { it.id }) { cost ->
                     val candidate = PaymentCandidate(cost, month)
                     val category = categories.find { it.uuid == cost.categoryUuid }
                     FixedCostCard(
@@ -146,6 +155,7 @@ internal fun FixedCostScreen(
                         expense = expenses[candidate.uuid],
                         categoryName = category?.name,
                         onEdit = { editId = cost.id },
+                        onRequestDelete = { pendingDeletion = cost },
                         onReview = { review = candidate },
                         onOpenExpense = onOpenExpense,
                         onTrash = onTrash,
@@ -153,7 +163,7 @@ internal fun FixedCostScreen(
                 }
                 item {
                     Text(
-                        "設定だけでは支出に反映されません。記録した支出はカレンダーから編集できます。",
+                        "設定だけでは支出に反映されません。記録した支出はカレンダーから編集できます。\n項目名を長押しすると設定を削除できます。",
                         Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
@@ -165,10 +175,55 @@ internal fun FixedCostScreen(
     review?.let { candidate ->
         PaymentDialog(candidate, onRecord, onLater, onDismiss = { review = null })
     }
+    pendingDeletion?.let { cost ->
+        DeleteFixedCostDialog(cost, onDelete, onDismiss = { pendingDeletion = null })
+    }
 }
 
 @Composable
-internal fun MonthSelector(month: YearMonth, latest: YearMonth, onChange: (YearMonth) -> Unit) {
+private fun DeleteFixedCostDialog(
+    cost: FixedCost,
+    onDelete: suspend (FixedCost) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var deleting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = { if (!deleting) onDismiss() },
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text("固定費の設定を削除") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("「${cost.name}」の設定を削除しますか？")
+                Text("毎月の確認とお知らせが止まります。\n削除した設定は元に戻せません。")
+                Text("記録済みの支出は家計簿に残ります。", fontWeight = FontWeight.Bold)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        },
+        dismissButton = {
+            TextButton(enabled = !deleting, onClick = onDismiss) { Text("キャンセル") }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !deleting,
+                onClick = {
+                    if (!deleting) {
+                        deleting = true
+                        scope.launch {
+                            error = saveError("削除できませんでした。もう一度お試しください") { onDelete(cost) }
+                            deleting = false
+                            if (error == null) onDismiss()
+                        }
+                    }
+                },
+            ) { Text("設定を削除", color = MaterialTheme.colorScheme.error) }
+        },
+    )
+}
+
+@Composable
+internal fun MonthSelector(month: YearMonth, latest: YearMonth? = null, onChange: (YearMonth) -> Unit) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -176,31 +231,41 @@ internal fun MonthSelector(month: YearMonth, latest: YearMonth, onChange: (YearM
     ) {
         IconButton(onClick = { onChange(month.minusMonths(1)) }) { Icon(Icons.Outlined.ChevronLeft, "前月") }
         Text(month.label(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        IconButton(enabled = month < latest, onClick = { onChange(month.plusMonths(1)) }) {
+        IconButton(enabled = latest == null || month < latest, onClick = { onChange(month.plusMonths(1)) }) {
             Icon(Icons.Outlined.ChevronRight, "翌月")
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FixedCostCard(
     candidate: PaymentCandidate,
     expense: ExpenseEntity?,
     categoryName: String?,
     onEdit: () -> Unit,
+    onRequestDelete: () -> Unit,
     onReview: () -> Unit,
     onOpenExpense: (ExpenseEntity) -> Unit,
     onTrash: () -> Unit,
 ) {
     val (cost, month) = candidate
     val colors = MaterialTheme.colorScheme
+    val upcoming = !cost.startsBy(month)
     val paid = expense?.takeIf { it.deletedAt == null && it.type == TransactionType.EXPENSE }
     Surface(
         color = colors.surface,
         border = BorderStroke(1.dp, colors.outlineVariant),
         shape = RoundedCornerShape(18.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(
+            Modifier.fillMaxWidth().combinedClickable(
+                onClick = onEdit,
+                onClickLabel = "${cost.name}の設定を編集",
+                onLongClick = onRequestDelete,
+                onLongClickLabel = "${cost.name}の設定を削除",
+            ).padding(horizontal = 16.dp, vertical = 10.dp),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Icon(categoryIcon(cost.name), null, tint = colors.primary)
                 Column(Modifier.weight(1f)) {
@@ -213,6 +278,9 @@ private fun FixedCostCard(
                         else -> "固定額"
                     }
                     Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (upcoming && expense != null) {
+                        Text("設定の開始月　${YearMonth.parse(cost.startMonth).label()}", style = MaterialTheme.typography.bodySmall)
+                    }
                 }
                 IconButton(onClick = onEdit) { Icon(Icons.Outlined.Edit, "${cost.name}の設定を編集") }
             }
@@ -228,6 +296,7 @@ private fun FixedCostCard(
                         paid != null -> paid.date.replace("-", "/") + " 支払い"
                         expense?.deletedAt != null -> "ゴミ箱にあります"
                         expense != null -> "収入に変更されています"
+                        upcoming -> "${YearMonth.parse(cost.startMonth).label()}から"
                         !cost.active -> "停止中"
                         cost.amount == null -> "未入力"
                         else -> cost.dueDate(month).toString().replace("-", "/") + " 支払い予定"
@@ -244,6 +313,13 @@ private fun FixedCostCard(
                     }
                     expense?.deletedAt != null -> TextButton(onClick = onTrash) { Text("ゴミ箱を開く") }
                     expense != null -> TextButton(onClick = { onOpenExpense(expense) }) { Text("収支を確認") }
+                    upcoming -> Surface(shape = RoundedCornerShape(16.dp), color = colors.primaryContainer) {
+                        Text(
+                            if (cost.active) "開始予定" else "停止中",
+                            Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                     !cost.active || categoryName == null -> TextButton(onClick = onEdit) { Text("設定を編集") }
                     else -> Button(onClick = onReview) { Text(if (cost.amount == null) "金額を入力" else "確認する") }
                 }
