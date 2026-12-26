@@ -12,7 +12,7 @@ class CombinedSummaryCalculatorTest {
     fun `month summary combines household and gambling cash flow`() {
         val result =
             CombinedSummaryCalculator.calculate(
-                period = SummaryPeriod.MONTH,
+                period = CombinedPeriod.MONTH,
                 anchorDate = LocalDate.parse("2026-02-12"),
                 expenses =
                     listOf(
@@ -45,7 +45,7 @@ class CombinedSummaryCalculatorTest {
     fun `year summary excludes deleted invalid and outside dates from both sources`() {
         val result =
             CombinedSummaryCalculator.calculate(
-                period = SummaryPeriod.YEAR,
+                period = CombinedPeriod.YEAR,
                 anchorDate = LocalDate.parse("2026-07-01"),
                 expenses =
                     listOf(
@@ -85,21 +85,42 @@ class CombinedSummaryCalculatorTest {
             gambling("outside", "2025-12-31", 100, 0).copy(gameType = "FX"),
             gambling("deleted", "2026-02-09", 0, 900, deletedAt = "deleted").copy(gameType = "FX"),
         )
-        fun summary(period: SummaryPeriod) = CombinedSummaryCalculator.calculate(
+        fun summary(period: CombinedPeriod) = CombinedSummaryCalculator.calculate(
             period,
             LocalDate.parse("2026-02-12"),
             listOf(expense("food", "2026-02-01", 100)),
             records,
         )
 
-        val month = summary(SummaryPeriod.MONTH)
+        val month = summary(CombinedPeriod.MONTH)
         assertEquals(CombinedTotals(0, 100, -100, 1), month.household)
         assertEquals(CombinedTotals(0, 500, -500, 1), month.gambling)
         assertEquals(CombinedTotals(750, 100, 650, 1), month.fx)
         assertEquals(CombinedTotals(750, 700, 50, 3), month.combined)
-        val year = summary(SummaryPeriod.YEAR)
+        val year = summary(CombinedPeriod.YEAR)
         assertEquals(CombinedTotals(750, 400, 350, 2), year.fx)
         assertEquals(CombinedTotals(750, 1_000, -250, 4), year.combined)
+    }
+
+    @Test
+    fun `all time keeps household totals separate across years and ignores trash and invalid dates`() {
+        val result = CombinedSummaryCalculator.calculate(
+            CombinedPeriod.ALL,
+            LocalDate.parse("2026-01-01"),
+            listOf(
+                expense("salary", "2024-12-31", 5000, TransactionType.INCOME),
+                expense("food", "2027-01-01", 700),
+                expense("trash", "2026-01-02", 800, deletedAt = "deleted"),
+                expense("invalid", "2025-02-29", 900),
+            ),
+            listOf(
+                gambling("horse", "2025-12-31", 500, 0),
+                gambling("trade", "2026-02-28", 100, 750).copy(gameType = "FX"),
+            ),
+        )
+
+        assertEquals(CombinedTotals(5000, 700, 4300, 2), result.household)
+        assertEquals(CombinedTotals(5750, 1300, 4450, 4), result.combined)
     }
 
     private fun expense(

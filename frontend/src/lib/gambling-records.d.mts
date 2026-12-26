@@ -1,4 +1,4 @@
-import type { Summary } from "./api";
+import type { Expense, Summary } from "./api";
 
 export type RecordLedger = "gambling" | "fx";
 
@@ -40,6 +40,9 @@ export function ledgerSummary(
   totals: GamblingTotals;
   rows: Array<GamblingTotals & { key: string }>;
 };
+export function householdTotals(
+  expenses: Expense[],
+): Pick<Summary, "total_income" | "total_expense" | "balance">;
 export function combinedSummary(
   household: Pick<Summary, "total_income" | "total_expense" | "balance"> | null,
   records: GamblingRecordForSummary[],

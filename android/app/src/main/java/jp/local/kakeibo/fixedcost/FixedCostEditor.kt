@@ -5,8 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -34,8 +32,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -117,7 +113,7 @@ internal fun AmountField(input: String, label: String, modifier: Modifier = Modi
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun FixedCostEditor(
     cost: FixedCost?,
@@ -187,7 +183,6 @@ internal fun FixedCostEditor(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("項目名") },
-                    placeholder = { Text("例：家賃、動画配信サービス") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = if (variable) ImeAction.Done else ImeAction.Next),
                     keyboardActions = KeyboardActions(onNext = { next() }, onDone = { focus.clearFocus() }),
@@ -195,27 +190,6 @@ internal fun FixedCostEditor(
                     colors = fieldColors,
                     modifier = Modifier.fillMaxWidth().onEnter(next),
                 )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                    listOf("家賃", "電気代", "通信費", "サブスク").forEach { suggestion ->
-                        FilterChip(
-                            selected = name == suggestion,
-                            onClick = {
-                                focus.clearFocus()
-                                name = suggestion
-                                variable = suggestion == "電気代"
-                                categories.find { it.name == suggestion }?.let { categoryId = it.uuid }
-                            },
-                            leadingIcon = { Icon(categoryIcon(suggestion), null, Modifier.size(18.dp)) },
-                            label = { Text(suggestion) },
-                            shape = RoundedCornerShape(20.dp),
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.primaryContainer,
-                                selectedLabelColor = colors.onPrimaryContainer,
-                                selectedLeadingIconColor = colors.primary,
-                            ),
-                        )
-                    }
-                }
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                     listOf("固定額", "毎月変わる").forEachIndexed { index, label ->
                         SegmentedButton(

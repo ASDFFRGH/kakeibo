@@ -1652,7 +1652,7 @@ header > a {
 }
 .combined-period-controls .summary-tabs {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
 }
 .combined-period-controls .summary-tabs button {
   min-height: 44px;

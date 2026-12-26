@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   gamblingMonthRange,
   combinedSummary,
+  householdTotals,
   dailyTotals,
   ledgerForGameType,
   ledgerSummary,
@@ -158,4 +159,24 @@ test("creates inclusive month ranges including leap years", () => {
 test("shifts months across year boundaries", () => {
   assert.equal(shiftGamblingMonth("2026-01", -1), "2025-12");
   assert.equal(shiftGamblingMonth("2026-12", 1), "2027-01");
+});
+
+test("all-time household totals include multiple years and exclude deleted expenses", () => {
+  const household = householdTotals([
+    { date: "2024-12-31", type: "income", amount: 5000 },
+    { date: "2026-01-01", type: "expense", amount: 700 },
+    { date: "2025-12-31", type: "expense", amount: 200, deleted_at: "deleted" },
+  ]);
+  assert.deepEqual(household, {
+    total_income: 5000,
+    total_expense: 700,
+    balance: 4300,
+  });
+  assert.equal(
+    combinedSummary(household, [
+      { game_type: "FX", stake_amount: 100, payout_amount: 750 },
+      { game_type: "競馬", stake_amount: 500, payout_amount: 0 },
+    ]).totalBalance,
+    4450,
+  );
 });

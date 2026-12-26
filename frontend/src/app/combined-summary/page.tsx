@@ -8,14 +8,22 @@ import {
   RefreshCw,
   Scale,
 } from "lucide-react";
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSearchParams } from "next/navigation";
 import { LedgerNavigation } from "../components/LedgerNavigation";
-import { api, GamblingRecord, Summary, SummaryPeriod } from "../../lib/api";
+import { api, GamblingRecord } from "../../lib/api";
 import { localToday } from "../../lib/calendar-date.mjs";
 import {
   gamblingMonthRange,
   combinedSummary,
+  householdTotals,
   ledgerLabels,
   shiftGamblingMonth,
 } from "../../lib/gambling-records.mjs";
@@ -40,15 +48,20 @@ function CombinedSummaryPage() {
   const [month, setMonth] = useState(() =>
     resolveMonth(searchParams.get("month"), localToday()),
   );
-  const [period, setPeriod] = useState<
-    Extract<SummaryPeriod, "month" | "year">
-  >(() => (searchParams.get("period") === "year" ? "year" : "month"));
-  const [household, setHousehold] = useState<Summary | null>(null);
+  const [period, setPeriod] = useState<"month" | "year" | "all">(() => {
+    const value = searchParams.get("period");
+    return value === "year" || value === "all" ? value : "month";
+  });
+  const requestId = useRef(0);
+  const [household, setHousehold] = useState<ReturnType<
+    typeof householdTotals
+  > | null>(null);
   const [records, setRecords] = useState<GamblingRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError("");
     try {
@@ -58,19 +71,25 @@ function CombinedSummaryPage() {
           ? gamblingMonthRange(month)
           : { from: `${year}-01-01`, to: `${year}-12-31` };
       const [summary, ledgerRecords] = await Promise.all([
-        api.summary(period, period === "month" ? `${month}-01` : from),
+        period === "all"
+          ? api.expenses().then(householdTotals)
+          : api.summary(period, from),
         api.gamblingRecords(
-          `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+          period === "all"
+            ? ""
+            : `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
         ),
       ]);
+      if (id !== requestId.current) return;
       setHousehold(summary);
       setRecords(ledgerRecords);
     } catch (reason) {
+      if (id !== requestId.current) return;
       setError(
         reason instanceof Error ? reason.message : "集計の読込に失敗しました",
       );
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, [month, period]);
 
@@ -90,7 +109,11 @@ function CombinedSummaryPage() {
     setMonth(`${Number(month.slice(0, 4)) + amount}${month.slice(4)}`);
   };
   const periodLabel =
-    period === "month" ? formatMonth(month) : `${month.slice(0, 4)}年`;
+    period === "all"
+      ? "全期間"
+      : period === "month"
+        ? formatMonth(month)
+        : `${month.slice(0, 4)}年`;
 
   return (
     <main className="combined-summary-page">
@@ -130,41 +153,49 @@ function CombinedSummaryPage() {
             >
               年別
             </button>
-          </div>
-          <div className="gambling-month-navigation">
             <button
-              aria-label={period === "month" ? "前月" : "前年"}
-              onClick={() => shift(-1)}
+              className={period === "all" ? "active" : ""}
+              onClick={() => setPeriod("all")}
             >
-              <ChevronLeft />
+              全期間
             </button>
-            <label>
-              <CalendarDays size={19} />
-              <span className="sr-only">
-                対象{period === "month" ? "月" : "年"}
-              </span>
-              {period === "month" ? (
-                <input
-                  aria-label="対象月"
-                  type="month"
-                  value={month}
-                  onChange={(event) =>
-                    event.target.value && setMonth(event.target.value)
-                  }
-                />
-              ) : (
-                <span className="combined-year-label">
-                  {month.slice(0, 4)}年
+          </div>
+          {period !== "all" && (
+            <div className="gambling-month-navigation">
+              <button
+                aria-label={period === "month" ? "前月" : "前年"}
+                onClick={() => shift(-1)}
+              >
+                <ChevronLeft />
+              </button>
+              <label>
+                <CalendarDays size={19} />
+                <span className="sr-only">
+                  対象{period === "month" ? "月" : "年"}
                 </span>
-              )}
-            </label>
-            <button
-              aria-label={period === "month" ? "翌月" : "翌年"}
-              onClick={() => shift(1)}
-            >
-              <ChevronRight />
-            </button>
-          </div>
+                {period === "month" ? (
+                  <input
+                    aria-label="対象月"
+                    type="month"
+                    value={month}
+                    onChange={(event) =>
+                      event.target.value && setMonth(event.target.value)
+                    }
+                  />
+                ) : (
+                  <span className="combined-year-label">
+                    {month.slice(0, 4)}年
+                  </span>
+                )}
+              </label>
+              <button
+                aria-label={period === "month" ? "翌月" : "翌年"}
+                onClick={() => shift(1)}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+          )}
         </div>
       </section>
       {error ? (
@@ -195,8 +226,10 @@ function CombinedSummaryPage() {
           <section className="combined-ledgers" aria-label="台帳別の内訳">
             <article>
               <div>
-                <h2>家計簿</h2>
-                <Link href={`/summary?month=${month}`}>家計簿サマリーへ</Link>
+                <h2>{period === "all" ? "家計簿（全期間）" : "家計簿"}</h2>
+                <Link href={`/summary?month=${month}`}>
+                  {period === "all" ? "月別サマリーへ" : "家計簿サマリーへ"}
+                </Link>
               </div>
               <dl>
                 <div>

@@ -9,6 +9,20 @@ import jp.local.kakeibo.gambling.calculateLedgerTotals
 import java.time.LocalDate
 import java.time.temporal.TemporalAdjusters
 
+enum class CombinedPeriod(val displayName: String) {
+    MONTH(SummaryPeriod.MONTH.displayName),
+    YEAR(SummaryPeriod.YEAR.displayName),
+    ALL("全期間"),
+    ;
+
+    fun shift(anchor: LocalDate, amount: Long): LocalDate =
+        when (this) {
+            MONTH -> anchor.plusMonths(amount)
+            YEAR -> anchor.plusYears(amount)
+            ALL -> anchor
+        }
+}
+
 /** Amounts and the number of source records included in one part of a combined summary. */
 data class CombinedTotals(
     val totalIncome: Long,
@@ -18,7 +32,7 @@ data class CombinedTotals(
 )
 
 data class CombinedSummaryResult(
-    val period: SummaryPeriod,
+    val period: CombinedPeriod,
     val anchorDate: LocalDate,
     val from: LocalDate,
     val to: LocalDate,
@@ -31,7 +45,7 @@ data class CombinedSummaryResult(
 /** Stakes are expenses and payouts are income. Count each source record exactly once. */
 object CombinedSummaryCalculator {
     fun calculate(
-        period: SummaryPeriod,
+        period: CombinedPeriod,
         anchorDate: LocalDate,
         expenses: Iterable<ExpenseEntity>,
         gamblingRecords: Iterable<GamblingRecordEntity>,
@@ -97,13 +111,14 @@ object CombinedSummaryCalculator {
             recordCount = count,
         )
 
-    private fun bounds(period: SummaryPeriod, anchorDate: LocalDate): Pair<LocalDate, LocalDate> =
+    private fun bounds(period: CombinedPeriod, anchorDate: LocalDate): Pair<LocalDate, LocalDate> =
         when (period) {
-            SummaryPeriod.MONTH -> {
+            CombinedPeriod.ALL -> LocalDate.MIN to LocalDate.MAX
+            CombinedPeriod.MONTH -> {
                 val from = anchorDate.withDayOfMonth(1)
                 from to from.with(TemporalAdjusters.lastDayOfMonth())
             }
-            SummaryPeriod.YEAR -> {
+            CombinedPeriod.YEAR -> {
                 val from = anchorDate.withDayOfYear(1)
                 from to anchorDate.with(TemporalAdjusters.lastDayOfYear())
             }

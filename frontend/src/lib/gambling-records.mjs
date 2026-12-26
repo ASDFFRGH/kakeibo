@@ -70,6 +70,21 @@ export function ledgerSummary(records, ledger, month) {
   };
 }
 
+export function householdTotals(expenses) {
+  let income = 0;
+  let expense = 0;
+  for (const record of expenses) {
+    if (record.deleted_at) continue;
+    if (record.type === "income") income += record.amount;
+    else expense += record.amount;
+  }
+  return {
+    total_income: income,
+    total_expense: expense,
+    balance: income - expense,
+  };
+}
+
 export function combinedSummary(household, records) {
   const ledgers = recordsByLedger(records);
   const gambling = ledgerTotals(ledgers.gambling);

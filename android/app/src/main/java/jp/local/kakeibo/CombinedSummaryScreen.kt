@@ -48,7 +48,7 @@ import jp.local.kakeibo.data.GamblingRecordEntity
 import jp.local.kakeibo.summary.CombinedSummaryCalculator
 import jp.local.kakeibo.summary.CombinedSummaryResult
 import jp.local.kakeibo.summary.CombinedTotals
-import jp.local.kakeibo.summary.SummaryPeriod
+import jp.local.kakeibo.summary.CombinedPeriod
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -75,9 +75,9 @@ class CombinedSummaryViewModel(app: Application) : AndroidViewModel(app) {
 @Composable
 fun CombinedSummaryRoute(viewModel: CombinedSummaryViewModel = viewModel()) {
     val state by viewModel.state.collectAsState()
-    var periodName by rememberSaveable { mutableStateOf(SummaryPeriod.MONTH.name) }
+    var periodName by rememberSaveable { mutableStateOf(CombinedPeriod.MONTH.name) }
     var anchorDateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
-    val period = SummaryPeriod.valueOf(periodName)
+    val period = CombinedPeriod.valueOf(periodName)
     val anchorDate = LocalDate.parse(anchorDateText)
     val summary = remember(period, anchorDate, state) {
         CombinedSummaryCalculator.calculate(
@@ -114,9 +114,9 @@ fun CombinedSummaryRoute(viewModel: CombinedSummaryViewModel = viewModel()) {
 @Composable
 private fun CombinedSummaryContent(
     summary: CombinedSummaryResult,
-    period: SummaryPeriod,
+    period: CombinedPeriod,
     anchorDate: LocalDate,
-    onPeriodChange: (SummaryPeriod) -> Unit,
+    onPeriodChange: (CombinedPeriod) -> Unit,
     onAnchorDateChange: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -129,7 +129,7 @@ private fun CombinedSummaryContent(
         item {
             Column(Modifier.widthIn(max = 760.dp).fillMaxWidth()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SummaryPeriod.entries.forEach { option ->
+                    CombinedPeriod.entries.forEach { option ->
                         FilterChip(
                             selected = option == period,
                             onClick = { onPeriodChange(option) },
@@ -137,25 +137,27 @@ private fun CombinedSummaryContent(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(onClick = { onAnchorDateChange(period.shift(anchorDate, -1)) }) {
-                        Icon(Icons.Outlined.ChevronLeft, contentDescription = "前の期間")
-                    }
-                    Text(
-                        if (period == SummaryPeriod.MONTH) {
-                            anchorDate.format(DateTimeFormatter.ofPattern("yyyy年M月"))
-                        } else {
-                            anchorDate.format(DateTimeFormatter.ofPattern("yyyy年"))
-                        },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    IconButton(onClick = { onAnchorDateChange(period.shift(anchorDate, 1)) }) {
-                        Icon(Icons.Outlined.ChevronRight, contentDescription = "次の期間")
+                if (period != CombinedPeriod.ALL) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = { onAnchorDateChange(period.shift(anchorDate, -1)) }) {
+                            Icon(Icons.Outlined.ChevronLeft, contentDescription = "前の期間")
+                        }
+                        Text(
+                            if (period == CombinedPeriod.MONTH) {
+                                anchorDate.format(DateTimeFormatter.ofPattern("yyyy年M月"))
+                            } else {
+                                anchorDate.format(DateTimeFormatter.ofPattern("yyyy年"))
+                            },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        IconButton(onClick = { onAnchorDateChange(period.shift(anchorDate, 1)) }) {
+                            Icon(Icons.Outlined.ChevronRight, contentDescription = "次の期間")
+                        }
                     }
                 }
             }
@@ -178,7 +180,7 @@ private fun CombinedSummaryContent(
         }
         item {
             SummaryTotalsCard(
-                title = "家計簿",
+                title = if (period == CombinedPeriod.ALL) "家計簿（全期間）" else "家計簿",
                 totals = summary.household,
                 modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
             )
