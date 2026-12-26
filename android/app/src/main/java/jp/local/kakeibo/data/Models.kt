@@ -184,6 +184,9 @@ interface CategoryDao {
 
 @Dao
 interface ExpenseDao {
+    @Query("SELECT * FROM expenses WHERE uuid = :uuid")
+    suspend fun find(uuid: String): ExpenseEntity?
+
     @Query("SELECT * FROM expenses WHERE deleted_at IS NULL ORDER BY date DESC, created_at DESC")
     fun observe(): Flow<List<ExpenseEntity>>
 

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Settings
@@ -116,6 +117,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.core.view.WindowCompat
@@ -130,6 +133,10 @@ import jp.local.kakeibo.expense.calendarDates
 import jp.local.kakeibo.expense.coerceDay
 import jp.local.kakeibo.expense.dailyTotals
 import jp.local.kakeibo.expense.monthlyExpenses
+import jp.local.kakeibo.fixedcost.FixedCost
+import jp.local.kakeibo.fixedcost.FixedCostReminder
+import jp.local.kakeibo.fixedcost.FixedCostScreen
+import jp.local.kakeibo.fixedcost.PaymentCandidate
 import jp.local.kakeibo.navigation.KakeiboApp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -151,6 +158,7 @@ data class UiState(
     val categories: List<CategoryEntity> = emptyList(),
     val deletedExpenses: List<ExpenseEntity> = emptyList(),
     val deletedCategories: List<CategoryEntity> = emptyList(),
+    val fixedCosts: List<FixedCost> = emptyList(),
     val syncing: Boolean = false,
     val message: String? = null,
 )
@@ -159,6 +167,7 @@ class MainViewModel(
     app: Application,
 ) : AndroidViewModel(app) {
     private val kakeiboApp = app as KakeiboApplication
+    private val fixedCosts = kakeiboApp.fixedCosts
     private val repository = kakeiboApp.repository
     private val gamblingRepository = kakeiboApp.gamblingRepository
     private val syncStatus = MutableStateFlow(false to null as String?)
@@ -170,9 +179,11 @@ class MainViewModel(
                 repository.categories,
                 repository.deletedExpenses,
                 repository.deletedCategories,
-            ) { expenses, categories, deletedExpenses, deletedCategories ->
+                fixedCosts.costs,
+            ) { expenses, categories, deletedExpenses, deletedCategories, costs ->
                 UiState(
                     expenses = expenses,
+                    fixedCosts = costs,
                     categories = categories.orderedByExpenseFrequency(expenses),
                     deletedExpenses = deletedExpenses,
                     deletedCategories = deletedCategories,
@@ -182,6 +193,11 @@ class MainViewModel(
         ) { state, status ->
             state.copy(syncing = status.first, message = status.second)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+
+    internal suspend fun saveFixedCost(cost: FixedCost) = fixedCosts.save(cost)
+
+    internal suspend fun recordPayment(candidate: PaymentCandidate, date: LocalDate, amount: Long) =
+        fixedCosts.record(candidate, date, amount)
 
     fun saveExpense(
         expense: ExpenseEntity?,
@@ -275,6 +291,13 @@ fun KakeiboScreen(
     var editingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
     var expenseEditorOpen by remember { mutableStateOf(false) }
     var categoryEditorOpen by remember { mutableStateOf(false) }
+    var fixedCostsOpen by rememberSaveable { mutableStateOf(false) }
+    var currentMonth by remember { mutableStateOf(YearMonth.now()) }
+    var deferred by remember { mutableStateOf(emptySet<String>()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        currentMonth = YearMonth.now()
+        deferred = emptySet()
+    }
     var summaryOpen by rememberSaveable { mutableStateOf(false) }
     var categoryAnalysisOpen by rememberSaveable { mutableStateOf(false) }
     var graphOpen by rememberSaveable { mutableStateOf(false) }
@@ -302,15 +325,15 @@ fun KakeiboScreen(
         }
     }
 
-    val fullscreen = expenseEditorOpen || editingExpense != null || categoryEditorOpen
+    val fullscreen = expenseEditorOpen || editingExpense != null || categoryEditorOpen || fixedCostsOpen
     LaunchedEffect(fullscreen) { onFullscreenChange(fullscreen) }
     DisposableEffect(Unit) {
         onDispose { onFullscreenChange(false) }
     }
 
-    LaunchedEffect(summaryOpen, view) {
+    LaunchedEffect(summaryOpen, fixedCostsOpen, view) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !summaryOpen
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !summaryOpen && !fixedCostsOpen
     }
 
     LaunchedEffect(state.message) {
@@ -323,6 +346,29 @@ fun KakeiboScreen(
     }
 
     BackHandler(enabled = summaryOpen, onBack = closeReportPage)
+
+    if (fixedCostsOpen) {
+        FixedCostScreen(
+            state = state,
+            onSave = viewModel::saveFixedCost,
+            onRecord = viewModel::recordPayment,
+            currentMonth = currentMonth,
+            onLater = { deferred = deferred + it },
+            onOpenExpense = { expense ->
+                fixedCostsOpen = false
+                selectedMonthText = YearMonth.from(LocalDate.parse(expense.date)).toString()
+                selectedDateText = expense.date
+                editingExpense = expense
+            },
+            onTrash = {
+                fixedCostsOpen = false
+                graphOpen = false
+                trashOpen = true
+            },
+            onClose = { fixedCostsOpen = false },
+        )
+        return
+    }
 
     if (expenseEditorOpen || editingExpense != null) {
         val closeEditor = {
@@ -381,6 +427,17 @@ fun KakeiboScreen(
                         graphOpen = false
                         trashOpen = false
                         scope.launch { drawerState.close() }
+                    },
+                )
+                NavigationDrawerItem(
+                    label = { Text("固定費") },
+                    selected = false,
+                    icon = { Icon(Icons.Outlined.EventRepeat, null) },
+                    onClick = {
+                        scope.launch {
+                            drawerState.close()
+                            fixedCostsOpen = true
+                        }
                     },
                 )
                 NavigationDrawerItem(
@@ -529,7 +586,20 @@ fun KakeiboScreen(
                     )
                 }
             },
-            snackbarHost = { SnackbarHost(snackbar) },
+            snackbarHost = {
+                if (!summaryOpen && !graphOpen && !trashOpen && snackbar.currentSnackbarData == null) {
+                    FixedCostReminder(
+                        state = state,
+                        onRecord = viewModel::recordPayment,
+                        currentMonth = currentMonth,
+                        deferred = deferred,
+                        onLater = { deferred = deferred + it },
+                        onManage = { fixedCostsOpen = true },
+                        onTrash = { trashOpen = true },
+                    )
+                }
+                SnackbarHost(snackbar)
+            },
         ) { padding ->
             if (trashOpen) {
                 TrashScreen(
