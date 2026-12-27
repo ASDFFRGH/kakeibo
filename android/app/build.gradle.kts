@@ -28,8 +28,8 @@ android {
         applicationId = "jp.local.kakeibo"
         minSdk = 29
         targetSdk = 35
-        versionCode = 29
-        versionName = "1.29"
+        versionCode = 30
+        versionName = "1.30"
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
     }
     signingConfigs {

@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import {
-  BarChart3,
   ChevronLeft,
   ChevronRight,
+  LayoutList,
   List,
   PieChart,
   RefreshCw,
@@ -187,7 +187,7 @@ function HouseholdSummary() {
           {scope === "month" ? (
             <div className="household-summary-action">
               <Link className="secondary" href={`/report?month=${monthQuery}`}>
-                <BarChart3 size={18} />
+                <PieChart size={18} />
                 レポートを見る
               </Link>
             </div>
@@ -195,7 +195,7 @@ function HouseholdSummary() {
             <MonthTable rows={all.rows} />
           ) : (
             <section className="gambling-summary-state">
-              <PieChart size={36} aria-hidden="true" />
+              <LayoutList size={36} aria-hidden="true" />
               <strong>集計できる収支はありません</strong>
             </section>
           )}
@@ -259,7 +259,7 @@ function MonthTable({
     >
       <div className="gambling-records-title">
         <div>
-          <BarChart3 size={17} aria-hidden="true" />
+          <LayoutList size={17} aria-hidden="true" />
           <h2 id="monthly-summary-title">月別の内訳</h2>
         </div>
         <small>{rows.length}か月</small>

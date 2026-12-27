@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -96,7 +96,7 @@ internal fun HouseholdSummaryScreen(
             if (allTime == null) {
                 item {
                     Button(onClick = onOpenReport, modifier = Modifier.fillMaxWidth()) {
-                        Icon(Icons.Outlined.BarChart, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
+                        Icon(Icons.Outlined.PieChart, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
                         Text("レポートを見る")
                     }
                 }

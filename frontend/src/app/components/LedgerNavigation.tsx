@@ -1,4 +1,4 @@
-import { Dices, PieChart, TrendingUp, WalletCards } from "lucide-react";
+import { Dices, LayoutList, TrendingUp, WalletCards } from "lucide-react";
 import Link from "next/link";
 import type { RecordLedger } from "../../lib/gambling-records.mjs";
 
@@ -42,7 +42,7 @@ export function LedgerNavigation({
         aria-current={active === "combined" ? "page" : undefined}
         href={`/combined-summary${query}`}
       >
-        <PieChart size={18} />
+        <LayoutList size={18} />
         全体サマリー
       </Link>
     </nav>

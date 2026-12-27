@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import {
-  BarChart3,
   ChevronLeft,
   ChevronRight,
   Dices,
+  LayoutList,
   List,
   TrendingUp,
   RefreshCw,
@@ -281,7 +281,7 @@ function SummaryTable({
     >
       <div className="gambling-records-title">
         <div>
-          <BarChart3 size={17} aria-hidden="true" />
+          <LayoutList size={17} aria-hidden="true" />
           <h2 id={`${title}-title`}>{title}</h2>
         </div>
         <small>{rows.length}件</small>

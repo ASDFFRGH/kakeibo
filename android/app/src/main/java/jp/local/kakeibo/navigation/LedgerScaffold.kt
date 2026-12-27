@@ -9,9 +9,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ListAlt
 import androidx.compose.material.icons.automirrored.outlined.ShowChart
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EventRepeat
@@ -132,10 +132,10 @@ internal fun LedgerScaffold(
                     DrawerItem(LedgerPage.CALENDAR.label, Icons.Outlined.CalendarMonth, page == LedgerPage.CALENDAR) {
                         closeAndRun { onNavigate(LedgerPage.CALENDAR) }
                     }
-                    DrawerItem(LedgerPage.SUMMARY.label, Icons.Outlined.PieChart, page == LedgerPage.SUMMARY) {
+                    DrawerItem(LedgerPage.SUMMARY.label, Icons.AutoMirrored.Outlined.ListAlt, page == LedgerPage.SUMMARY) {
                         closeAndRun { onNavigate(LedgerPage.SUMMARY) }
                     }
-                    DrawerItem(LedgerPage.REPORT.label, Icons.Outlined.BarChart, page == LedgerPage.REPORT) {
+                    DrawerItem(LedgerPage.REPORT.label, Icons.Outlined.PieChart, page == LedgerPage.REPORT) {
                         closeAndRun { onNavigate(LedgerPage.REPORT) }
                     }
                     if (household != null) {

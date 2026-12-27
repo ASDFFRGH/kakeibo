@@ -5,7 +5,7 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
-  PieChart,
+  LayoutList,
   RefreshCw,
 } from "lucide-react";
 import {
@@ -124,7 +124,7 @@ function CombinedSummaryPage() {
     <main className="combined-summary-page">
       <header className="gambling-header">
         <div className="brand">
-          <PieChart />
+          <LayoutList />
           <span>全体サマリー</span>
         </div>
         <button

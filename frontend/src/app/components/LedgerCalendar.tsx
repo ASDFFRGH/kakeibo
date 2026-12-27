@@ -3,12 +3,12 @@
 import { type ReactNode, useRef } from "react";
 import Link from "next/link";
 import {
-  BarChart3,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   ClipboardList,
   Dices,
+  LayoutList,
   LineChart,
   Menu,
   PieChart,
@@ -117,11 +117,11 @@ export function LedgerHeader({
             カレンダー
           </button>
           <Link href={summary} onClick={close}>
-            <PieChart />
+            <LayoutList />
             サマリー
           </Link>
           <Link href={report} onClick={close}>
-            <BarChart3 />
+            <PieChart />
             レポート
           </Link>
           {ledger === "household" && (
