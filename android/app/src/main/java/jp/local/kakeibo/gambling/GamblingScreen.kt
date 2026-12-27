@@ -139,9 +139,6 @@ fun GamblingRoute(
         onNavigate = { page = it },
         month = selectedMonth,
         onMonthChange = changeMonth,
-        syncing = state.syncing,
-        syncMessages = viewModel.syncMessages,
-        onSync = viewModel::sync,
         onAdd = { editorOpen = true },
         scrolling = scrolling,
     ) { modifier ->

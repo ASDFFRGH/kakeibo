@@ -1,3 +1,4 @@
+import { LedgerSyncProvider } from "./components/LedgerSync";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -8,7 +9,9 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="ja">
-      <body>{children}</body>
+      <body>
+        <LedgerSyncProvider>{children}</LedgerSyncProvider>
+      </body>
     </html>
   );
 }

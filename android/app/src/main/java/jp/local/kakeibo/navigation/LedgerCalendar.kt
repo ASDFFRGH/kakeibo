@@ -180,6 +180,8 @@ internal fun LedgerMonthPage(
             ),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
+            MonthlyBalance(ledger, totals)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             MonthCalendar(
                 month = month,
                 selectedDate = selectedDate,
@@ -187,8 +189,6 @@ internal fun LedgerMonthPage(
                 onDateClick = onDateClick,
                 dayHeight = dayHeight,
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            MonthlyBalance(ledger, totals)
         }
         Text(
             selectedDate.format(DateTimeFormatter.ofPattern("M月d日（E）", Locale.JAPANESE)),
@@ -250,9 +250,17 @@ private fun MonthCalendar(
     onDateClick: (LocalDate) -> Unit,
     dayHeight: Dp,
 ) {
-    val dates = remember(month) { calendarDates(month) }
+    val (weeks, emptyWeekCount) = remember(month) {
+        val calendarWeeks = calendarDates(month).chunked(7)
+        val visibleWeeks = calendarWeeks.dropLastWhile { week -> week.all { it == null } }
+        visibleWeeks to (calendarWeeks.size - visibleWeeks.size)
+    }
     val weekDays = listOf("日", "月", "火", "水", "木", "金", "土")
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        // Reserve the unused weeks above the grid so the daily details keep their position.
+        if (emptyWeekCount > 0) {
+            Spacer(Modifier.height(dayHeight * emptyWeekCount))
+        }
         Row(Modifier.fillMaxWidth()) {
             weekDays.forEachIndexed { index, label ->
                 Text(
@@ -267,7 +275,7 @@ private fun MonthCalendar(
                 )
             }
         }
-        dates.chunked(7).forEach { week ->
+        weeks.forEach { week ->
             Row(Modifier.fillMaxWidth()) {
                 week.forEach { date ->
                     if (date == null) {

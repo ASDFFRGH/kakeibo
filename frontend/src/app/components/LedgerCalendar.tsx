@@ -25,6 +25,7 @@ import {
   ledgerLabels,
   type RecordLedger,
 } from "../../lib/gambling-records.mjs";
+import { useLedgerSync } from "./LedgerSync";
 import { LedgerNavigation } from "./LedgerNavigation";
 
 type Ledger = "household" | RecordLedger;
@@ -35,7 +36,6 @@ export function LedgerHeader({
   loading,
   onAdd,
   onTrash,
-  onReload,
   onCategories,
 }: {
   ledger: Ledger;
@@ -43,9 +43,9 @@ export function LedgerHeader({
   loading: boolean;
   onAdd: () => void;
   onTrash: () => void;
-  onReload: () => void;
   onCategories?: () => void;
 }) {
+  const { sync, syncing, error } = useLedgerSync();
   const drawer = useRef<HTMLDialogElement>(null);
   const close = () => drawer.current?.close();
   const Icon = { household: WalletCards, gambling: Dices, fx: TrendingUp }[
@@ -75,20 +75,26 @@ export function LedgerHeader({
           <Icon />
           <span>{title}</span>
         </div>
-        <Link
-          className="menu-button report-link"
-          aria-label="レポートを開く"
-          title="レポートを開く"
-          href={report}
-        >
-          <BarChart3 />
-        </Link>
         <button className="primary" onClick={onAdd}>
           <Plus size={18} />
           収支を追加
         </button>
+        <button
+          className="menu-button sync-button"
+          aria-label={syncing ? "同期中" : "同期"}
+          title="家計簿・ギャンブル・FXを同期"
+          disabled={loading || syncing}
+          onClick={sync}
+        >
+          <RefreshCw />
+        </button>
       </header>
       <LedgerNavigation active={ledger} month={month} />
+      {error && (
+        <div className="error" role="alert">
+          {error}
+        </div>
+      )}
       <dialog
         ref={drawer}
         className="app-drawer"
@@ -149,16 +155,6 @@ export function LedgerHeader({
           >
             <Trash2 />
             ゴミ箱
-          </button>
-          <button
-            disabled={loading}
-            onClick={() => {
-              close();
-              onReload();
-            }}
-          >
-            <RefreshCw />
-            {loading ? "読み込み中…" : "再読み込み"}
           </button>
         </nav>
       </dialog>

@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import {
@@ -21,6 +22,7 @@ import { api, Category, Expense } from "../lib/api";
 import { localToday, monthEnd } from "../lib/calendar-date.mjs";
 import { orderCategoriesByExpenseFrequency } from "../lib/category-order.mjs";
 import { resolveMonth } from "../lib/summary-period.mjs";
+import { useLedgerSync } from "./components/LedgerSync";
 import { LedgerCalendar, LedgerHeader } from "./components/LedgerCalendar";
 
 const money = new Intl.NumberFormat("ja-JP", {
@@ -52,7 +54,11 @@ function Home() {
       null,
     ),
     [editing, setEditing] = useState<Expense | null>(null);
+  const { snapshot } = useLedgerSync();
+  const request = useRef(0);
+  const applied = useRef(snapshot);
   const load = useCallback(async () => {
+    const id = ++request.current;
     setLoading(true);
     setError("");
     try {
@@ -64,17 +70,30 @@ function Home() {
         api.expenses(query),
         api.expenses(),
       ]);
+      if (id !== request.current) return;
       setCategories(orderCategoriesByExpenseFrequency(c, allExpenses));
       setExpenses(e);
     } catch (e) {
+      if (id !== request.current) return;
       setError(e instanceof Error ? e.message : "読込に失敗しました");
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
   }, [month]);
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (!snapshot || snapshot === applied.current) return;
+    applied.current = snapshot;
+    request.current++;
+    setLoading(false);
+    setError("");
+    setCategories(snapshot.categories);
+    setExpenses(
+      snapshot.expenses.filter((item) => item.date.startsWith(month + "-")),
+    );
+  }, [snapshot, month]);
   const totals = useMemo(() => {
     const income = expenses
       .filter((x) => x.type === "income")
@@ -133,7 +152,6 @@ function Home() {
         }}
         onTrash={() => setDialog("trash")}
         onCategories={() => setDialog("category")}
-        onReload={load}
       />
       {error && <div className="error">{error}</div>}
       <div className="calendar-dashboard">

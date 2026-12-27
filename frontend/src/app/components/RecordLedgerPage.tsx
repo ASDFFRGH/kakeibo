@@ -6,10 +6,12 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
+import { useLedgerSync } from "./LedgerSync";
 import { LedgerCalendar, LedgerHeader } from "./LedgerCalendar";
 import { api, GamblingRecord } from "../../lib/api";
 import { localToday } from "../../lib/calendar-date.mjs";
@@ -67,19 +69,25 @@ function RecordCalendar({ ledger }: { ledger: RecordLedger }) {
   const [dialog, setDialog] = useState<"record" | "trash" | null>(null);
   const [editing, setEditing] = useState<GamblingRecord | null>(null);
 
+  const { snapshot } = useLedgerSync();
+  const request = useRef(0);
+  const applied = useRef(snapshot);
   const load = useCallback(async () => {
+    const id = ++request.current;
     setLoading(true);
     setError("");
     try {
       const { from, to } = gamblingMonthRange(month);
       const query = `?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
-      setRecords(recordsByLedger(await api.gamblingRecords(query))[ledger]);
+      const data = await api.gamblingRecords(query);
+      if (id === request.current) setRecords(recordsByLedger(data)[ledger]);
     } catch (reason) {
+      if (id !== request.current) return;
       setError(
         reason instanceof Error ? reason.message : "記録の読込に失敗しました",
       );
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
   }, [ledger, month]);
 
@@ -87,6 +95,17 @@ function RecordCalendar({ ledger }: { ledger: RecordLedger }) {
     void load();
   }, [load]);
 
+  useEffect(() => {
+    if (!snapshot || snapshot === applied.current) return;
+    applied.current = snapshot;
+    request.current++;
+    setLoading(false);
+    setError("");
+    setMessage("");
+    setRecords(
+      snapshot[ledger].filter((item) => item.date.startsWith(month + "-")),
+    );
+  }, [snapshot, month, ledger]);
   const totals = useMemo(() => ledgerTotals(records), [records]);
   const selectedRecords = useMemo(
     () => records.filter((record) => record.date === selectedDate),
@@ -143,7 +162,6 @@ function RecordCalendar({ ledger }: { ledger: RecordLedger }) {
         loading={loading}
         onAdd={startAdding}
         onTrash={() => setDialog("trash")}
-        onReload={load}
       />
 
       {error && (

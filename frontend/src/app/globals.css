@@ -108,7 +108,11 @@ header > a {
   background: transparent;
   color: #18201b;
 }
-.app-topbar .report-link {
+.app-topbar .sync-button:disabled {
+  opacity: 0.5;
+  cursor: progress;
+}
+.app-topbar .primary {
   margin-left: auto;
 }
 .app-drawer {

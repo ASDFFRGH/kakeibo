@@ -52,7 +52,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import java.time.YearMonth
-import kotlinx.coroutines.flow.Flow
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -81,18 +85,17 @@ internal fun LedgerScaffold(
     onNavigate: (LedgerPage) -> Unit,
     month: YearMonth,
     onMonthChange: (YearMonth) -> Unit,
-    syncing: Boolean,
-    syncMessages: Flow<String>,
-    onSync: () -> Unit,
     onAdd: () -> Unit,
     scrolling: Boolean,
     reminder: @Composable () -> Unit = {},
     household: HouseholdActions? = null,
     content: @Composable (Modifier) -> Unit,
 ) {
+    val sync: LedgerSyncViewModel = viewModel()
+    val syncing by sync.syncing.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    LaunchedEffect(syncMessages) {
-        syncMessages.collectLatest { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) }
+    LaunchedEffect(sync) {
+        sync.messages.collectLatest { snackbar.showSnackbar(it, duration = SnackbarDuration.Long) }
     }
 
     val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -146,18 +149,6 @@ internal fun LedgerScaffold(
                     DrawerItem(LedgerPage.TRASH.label, Icons.Outlined.Delete, page == LedgerPage.TRASH) {
                         closeAndRun { onNavigate(LedgerPage.TRASH) }
                     }
-                    NavigationDrawerItem(
-                        label = { Text(if (syncing) "同期中…" else "同期") },
-                        selected = false,
-                        icon = {
-                            if (syncing) {
-                                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-                            } else {
-                                Icon(Icons.Outlined.Sync, null)
-                            }
-                        },
-                        onClick = { if (!syncing) closeAndRun(onSync) },
-                    )
                 }
             }
         },
@@ -187,8 +178,15 @@ internal fun LedgerScaffold(
                         },
                         actions = {
                             if (page == LedgerPage.CALENDAR) {
-                                IconButton(onClick = { onNavigate(LedgerPage.REPORT) }) {
-                                    Icon(Icons.Outlined.BarChart, "レポートを開く")
+                                IconButton(enabled = !syncing, onClick = sync::syncAll) {
+                                    if (syncing) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(24.dp).semantics { contentDescription = "同期中" },
+                                            strokeWidth = 2.dp,
+                                        )
+                                    } else {
+                                        Icon(Icons.Outlined.Sync, "同期")
+                                    }
                                 }
                             } else if (page == LedgerPage.REPORT && household != null) {
                                 TextButton(

@@ -3,7 +3,6 @@ package jp.local.kakeibo
 import android.app.Application
 import android.app.DatePickerDialog
 import android.os.Bundle
-import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -98,7 +97,6 @@ import jp.local.kakeibo.category.categoryIcon
 import jp.local.kakeibo.data.CategoryEntity
 import jp.local.kakeibo.data.ExpenseEntity
 import jp.local.kakeibo.data.TransactionType
-import jp.local.kakeibo.data.syncFailureMessage
 import jp.local.kakeibo.expense.coerceDay
 import jp.local.kakeibo.expense.dailyTotals
 import jp.local.kakeibo.expense.monthlyExpenses
@@ -114,13 +112,9 @@ import jp.local.kakeibo.navigation.LedgerMonthPager
 import jp.local.kakeibo.navigation.LedgerPage
 import jp.local.kakeibo.navigation.LedgerScaffold
 import jp.local.kakeibo.navigation.LedgerStatusBar
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
@@ -132,7 +126,6 @@ data class UiState(
     val deletedExpenses: List<ExpenseEntity> = emptyList(),
     val deletedCategories: List<CategoryEntity> = emptyList(),
     val fixedCosts: List<FixedCost> = emptyList(),
-    val syncing: Boolean = false,
 )
 
 class MainViewModel(
@@ -141,31 +134,22 @@ class MainViewModel(
     private val kakeiboApp = app as KakeiboApplication
     private val fixedCosts = kakeiboApp.fixedCosts
     private val repository = kakeiboApp.repository
-    private val gamblingRepository = kakeiboApp.gamblingRepository
-    private val syncing = MutableStateFlow(false)
-    private val syncResults = Channel<String>(Channel.CONFLATED)
-    val syncMessages = syncResults.receiveAsFlow()
 
     val state =
         combine(
-            combine(
-                repository.expenses,
-                repository.categories,
-                repository.deletedExpenses,
-                repository.deletedCategories,
-                fixedCosts.costs,
-            ) { expenses, categories, deletedExpenses, deletedCategories, costs ->
-                UiState(
-                    expenses = expenses,
-                    fixedCosts = costs,
-                    categories = categories.orderedByExpenseFrequency(expenses),
-                    deletedExpenses = deletedExpenses,
-                    deletedCategories = deletedCategories,
-                )
-            },
-            syncing,
-        ) { state, status ->
-            state.copy(syncing = status)
+            repository.expenses,
+            repository.categories,
+            repository.deletedExpenses,
+            repository.deletedCategories,
+            fixedCosts.costs,
+        ) { expenses, categories, deletedExpenses, deletedCategories, costs ->
+            UiState(
+                expenses = expenses,
+                fixedCosts = costs,
+                categories = categories.orderedByExpenseFrequency(expenses),
+                deletedExpenses = deletedExpenses,
+                deletedCategories = deletedCategories,
+            )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     internal suspend fun saveFixedCost(cost: FixedCost) = fixedCosts.save(cost)
@@ -199,24 +183,6 @@ class MainViewModel(
     fun restoreExpense(expense: ExpenseEntity) = launch { repository.restoreExpense(expense) }
 
     fun restoreCategory(category: CategoryEntity) = launch { repository.restoreCategory(category) }
-
-    fun sync() =
-        launch {
-            if (!syncing.compareAndSet(false, true)) return@launch
-            val message =
-                try {
-                    repository.sync()
-                    gamblingRepository.sync()
-                    "同期しました"
-                } catch (error: Exception) {
-                    if (error is CancellationException) throw error
-                    Log.e("KakeiboSync", "同期に失敗しました: ${BuildConfig.API_BASE_URL}", error)
-                    syncFailureMessage(error)
-                } finally {
-                    syncing.value = false
-                }
-            syncResults.send(message)
-        }
 
     private fun launch(block: suspend () -> Unit) = viewModelScope.launch { block() }
 }
@@ -370,9 +336,6 @@ fun KakeiboScreen(
         },
         month = selectedMonth,
         onMonthChange = changeMonth,
-        syncing = state.syncing,
-        syncMessages = viewModel.syncMessages,
-        onSync = viewModel::sync,
         onAdd = {
             initialExpenseDate = selectedDate
             expenseEditorOpen = true
