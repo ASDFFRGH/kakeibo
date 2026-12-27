@@ -243,6 +243,7 @@ fun KakeiboScreen(
         deferred = emptySet()
     }
     var page by rememberSaveable { mutableStateOf(LedgerPage.CALENDAR) }
+    var reportOpenedFromSummary by rememberSaveable { mutableStateOf(false) }
     var initialExpenseDate by remember { mutableStateOf(LocalDate.now()) }
     var selectedMonthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selectedDateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -322,18 +323,20 @@ fun KakeiboScreen(
         return
     }
 
+    val navigateTo: (LedgerPage) -> Unit = { destination ->
+        if (destination == LedgerPage.REPORT && page != LedgerPage.CATEGORY_ANALYSIS) {
+            reportAnchorDateText = selectedDateText
+            reportOpenedFromSummary = page == LedgerPage.SUMMARY
+        } else if (page == LedgerPage.REPORT && (destination == LedgerPage.CALENDAR || destination == LedgerPage.SUMMARY)) {
+            selectedMonthText = YearMonth.from(LocalDate.parse(reportAnchorDateText)).toString()
+            selectedDateText = reportAnchorDateText
+        }
+        page = destination
+    }
     LedgerScaffold(
         title = stringResource(R.string.app_name),
         page = page,
-        onNavigate = { destination ->
-            if (destination == LedgerPage.REPORT && page != LedgerPage.CATEGORY_ANALYSIS) {
-                reportAnchorDateText = selectedDateText
-            } else if (page == LedgerPage.REPORT && destination == LedgerPage.CALENDAR) {
-                selectedMonthText = YearMonth.from(LocalDate.parse(reportAnchorDateText)).toString()
-                selectedDateText = reportAnchorDateText
-            }
-            page = destination
-        },
+        onNavigate = navigateTo,
         month = selectedMonth,
         onMonthChange = changeMonth,
         onAdd = {
@@ -341,6 +344,7 @@ fun KakeiboScreen(
             expenseEditorOpen = true
         },
         scrolling = expenseListScrolling,
+        backPage = if (page == LedgerPage.REPORT && reportOpenedFromSummary) LedgerPage.SUMMARY else LedgerPage.CALENDAR,
         household = HouseholdActions(
             openFixedCosts = { fixedCostsOpen = true },
             openCategories = { categoryEditorOpen = true },
@@ -364,13 +368,20 @@ fun KakeiboScreen(
                 onRestoreExpense = viewModel::restoreExpense,
                 onRestoreCategory = viewModel::restoreCategory,
             )
-            LedgerPage.REPORT, LedgerPage.SUMMARY, LedgerPage.CATEGORY_ANALYSIS -> SummaryScreen(
+            LedgerPage.REPORT, LedgerPage.CATEGORY_ANALYSIS -> SummaryScreen(
                 expenses = state.expenses,
                 categories = state.categories,
                 initialAnchorDate = LocalDate.parse(reportAnchorDateText),
                 onAnchorDateChange = { reportAnchorDateText = it.toString() },
                 modifier = modifier,
                 categoryAnalysisOpen = page == LedgerPage.CATEGORY_ANALYSIS,
+            )
+            LedgerPage.SUMMARY -> HouseholdSummaryScreen(
+                expenses = state.expenses,
+                selectedMonth = selectedMonth,
+                onMonthChange = changeMonth,
+                onOpenReport = { navigateTo(LedgerPage.REPORT) },
+                modifier = modifier,
             )
             LedgerPage.GRAPH -> MonthlyGraphScreen(
                 expenses = state.expenses,

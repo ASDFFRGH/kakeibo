@@ -5,8 +5,8 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  PieChart,
   RefreshCw,
-  Scale,
 } from "lucide-react";
 import {
   Suspense,
@@ -124,7 +124,7 @@ function CombinedSummaryPage() {
     <main className="combined-summary-page">
       <header className="gambling-header">
         <div className="brand">
-          <Scale />
+          <PieChart />
           <span>全体サマリー</span>
         </div>
         <button
@@ -254,8 +254,20 @@ function CombinedSummaryPage() {
             <article>
               <div>
                 <h2>{period === "all" ? "家計簿（全期間）" : "家計簿"}</h2>
-                <Link href={`/summary?month=${month}`}>
-                  {period === "all" ? "月別サマリーへ" : "家計簿サマリーへ"}
+                <Link
+                  href={
+                    period === "all"
+                      ? `/summary?scope=all&month=${month}`
+                      : period === "year"
+                        ? `/report?period=year&month=${month}`
+                        : `/summary?scope=month&month=${month}`
+                  }
+                >
+                  {period === "all"
+                    ? "全期間のサマリーへ"
+                    : period === "year"
+                      ? "家計簿レポートへ"
+                      : "家計簿サマリーへ"}
                 </Link>
               </div>
               {!included.household && <small>合計対象外</small>}

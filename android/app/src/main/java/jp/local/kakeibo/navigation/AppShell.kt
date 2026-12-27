@@ -9,8 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.TrendingUp
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.Casino
+import androidx.compose.material.icons.outlined.PieChart
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -87,7 +87,7 @@ fun KakeiboApp() {
                             selectedTabName = AppTab.COMBINED_SUMMARY.name
                             fullscreen = false
                         },
-                        icon = { Icon(Icons.Outlined.Assessment, contentDescription = null) },
+                        icon = { Icon(Icons.Outlined.PieChart, contentDescription = null) },
                         label = { Text("全体サマリー") },
                     )
                 }

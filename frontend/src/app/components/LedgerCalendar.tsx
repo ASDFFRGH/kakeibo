@@ -55,10 +55,12 @@ export function LedgerHeader({
     ledger === "household" ? "My 家計簿" : `${ledgerLabels[ledger]}収支`;
   const summary =
     ledger === "household"
-      ? `/summary?month=${month}`
+      ? `/summary?scope=month&month=${month}`
       : `/${ledger}/summary?scope=month&month=${month}`;
   const report =
-    ledger === "household" ? summary : `/${ledger}/report?month=${month}`;
+    ledger === "household"
+      ? `/report?month=${month}`
+      : `/${ledger}/report?month=${month}`;
 
   return (
     <>
@@ -118,12 +120,10 @@ export function LedgerHeader({
             <PieChart />
             サマリー
           </Link>
-          {ledger !== "household" && (
-            <Link href={report} onClick={close}>
-              <BarChart3 />
-              レポート
-            </Link>
-          )}
+          <Link href={report} onClick={close}>
+            <BarChart3 />
+            レポート
+          </Link>
           {ledger === "household" && (
             <>
               <Link href="/graph" onClick={close}>

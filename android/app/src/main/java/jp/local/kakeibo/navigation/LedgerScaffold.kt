@@ -87,6 +87,7 @@ internal fun LedgerScaffold(
     onMonthChange: (YearMonth) -> Unit,
     onAdd: () -> Unit,
     scrolling: Boolean,
+    backPage: LedgerPage = LedgerPage.CALENDAR,
     reminder: @Composable () -> Unit = {},
     household: HouseholdActions? = null,
     content: @Composable (Modifier) -> Unit,
@@ -102,8 +103,7 @@ internal fun LedgerScaffold(
     val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val summary = page.withBackButton
-    val backPage = if (page == LedgerPage.CATEGORY_ANALYSIS) LedgerPage.REPORT else LedgerPage.CALENDAR
-    val summaryPage = if (household != null) LedgerPage.REPORT else LedgerPage.SUMMARY
+    val currentBackPage = if (page == LedgerPage.CATEGORY_ANALYSIS) LedgerPage.REPORT else backPage
 
     fun closeAndRun(action: () -> Unit) {
         scope.launch {
@@ -114,7 +114,7 @@ internal fun LedgerScaffold(
 
     val drawerVisible = drawer.isOpen || drawer.targetValue == DrawerValue.Open
     BackHandler(enabled = drawerVisible || page != LedgerPage.CALENDAR) {
-        if (drawerVisible) scope.launch { drawer.close() } else onNavigate(backPage)
+        if (drawerVisible) scope.launch { drawer.close() } else onNavigate(currentBackPage)
     }
 
     ModalNavigationDrawer(
@@ -132,14 +132,13 @@ internal fun LedgerScaffold(
                     DrawerItem(LedgerPage.CALENDAR.label, Icons.Outlined.CalendarMonth, page == LedgerPage.CALENDAR) {
                         closeAndRun { onNavigate(LedgerPage.CALENDAR) }
                     }
-                    DrawerItem(LedgerPage.SUMMARY.label, Icons.Outlined.PieChart, page == summaryPage) {
-                        closeAndRun { onNavigate(summaryPage) }
+                    DrawerItem(LedgerPage.SUMMARY.label, Icons.Outlined.PieChart, page == LedgerPage.SUMMARY) {
+                        closeAndRun { onNavigate(LedgerPage.SUMMARY) }
                     }
-                    if (household == null) {
-                        DrawerItem(LedgerPage.REPORT.label, Icons.Outlined.BarChart, page == LedgerPage.REPORT) {
-                            closeAndRun { onNavigate(LedgerPage.REPORT) }
-                        }
-                    } else {
+                    DrawerItem(LedgerPage.REPORT.label, Icons.Outlined.BarChart, page == LedgerPage.REPORT) {
+                        closeAndRun { onNavigate(LedgerPage.REPORT) }
+                    }
+                    if (household != null) {
                         DrawerItem("固定費", Icons.Outlined.EventRepeat) { closeAndRun(household.openFixedCosts) }
                         DrawerItem(LedgerPage.GRAPH.label, Icons.AutoMirrored.Outlined.ShowChart, page == LedgerPage.GRAPH) {
                             closeAndRun { onNavigate(LedgerPage.GRAPH) }
@@ -167,8 +166,8 @@ internal fun LedgerScaffold(
                         },
                         navigationIcon = {
                             if (summary) {
-                                IconButton(onClick = { onNavigate(backPage) }) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "${backPage.label}に戻る")
+                                IconButton(onClick = { onNavigate(currentBackPage) }) {
+                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, "${currentBackPage.label}に戻る")
                                 }
                             } else {
                                 IconButton(onClick = { scope.launch { drawer.open() } }) {

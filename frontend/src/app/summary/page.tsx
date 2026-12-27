@@ -1,5 +1,5 @@
-import { PeriodReportPage } from "../components/PeriodReportPage";
+import { HouseholdSummaryPage } from "../components/HouseholdSummaryPage";
 
 export default function Page() {
-  return <PeriodReportPage ledger="household" />;
+  return <HouseholdSummaryPage />;
 }

@@ -57,7 +57,12 @@ function PeriodReport({ ledger }: { ledger: Ledger }) {
   const title = household ? "My 家計簿" : `${ledgerLabels[ledger]}収支`;
   const requestId = useRef(0);
   const searchParams = useSearchParams();
-  const [period, setPeriod] = useState<SummaryPeriod>("month");
+  const [period, setPeriod] = useState<SummaryPeriod>(() => {
+    const value = searchParams.get("period");
+    return value === "day" || value === "week" || value === "year"
+      ? value
+      : "month";
+  });
   const [anchor, setAnchor] = useState(
     () => `${resolveMonth(searchParams.get("month"), localToday())}-01`,
   );
@@ -116,7 +121,9 @@ function PeriodReport({ ledger }: { ledger: Ledger }) {
       <section className="summary-heading">
         <div>
           <span>
-            {household ? "期間サマリー" : `${ledgerLabels[ledger]}のレポート`}
+            {household
+              ? "家計簿のレポート"
+              : `${ledgerLabels[ledger]}のレポート`}
           </span>
           <h1>収支の推移</h1>
         </div>

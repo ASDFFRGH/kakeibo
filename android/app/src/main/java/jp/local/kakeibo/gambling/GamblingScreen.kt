@@ -80,7 +80,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-private val gameTypeSuggestions = listOf("パチンコ", "スロット", "競馬", "競艇", "競輪", "株", "その他")
+private val gameTypeSuggestions = listOf("パチンコ", "スロット", "競馬", "競艇", "競輪", "その他")
 
 @Composable
 fun GamblingRoute(
