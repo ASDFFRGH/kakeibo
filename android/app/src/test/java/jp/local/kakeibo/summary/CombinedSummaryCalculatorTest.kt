@@ -9,6 +9,41 @@ import java.time.LocalDate
 
 class CombinedSummaryCalculatorTest {
     @Test
+    fun `each checkbox changes only the combined amounts and count for every period`() {
+        val household = SummaryLedger.HOUSEHOLD
+        val gambling = SummaryLedger.GAMBLING
+        val fx = SummaryLedger.FX
+        val expected = mapOf(
+            emptySet<SummaryLedger>() to CombinedTotals(0, 0, 0, 0),
+            setOf(household) to CombinedTotals(10000, 2000, 8000, 2),
+            setOf(gambling) to CombinedTotals(500, 1200, -700, 1),
+            setOf(fx) to CombinedTotals(900, 400, 500, 1),
+            setOf(household, gambling) to CombinedTotals(10500, 3200, 7300, 3),
+            setOf(household, fx) to CombinedTotals(10900, 2400, 8500, 3),
+            setOf(gambling, fx) to CombinedTotals(1400, 1600, -200, 2),
+            setOf(household, gambling, fx) to CombinedTotals(11400, 3600, 7800, 4),
+        )
+        for (period in CombinedPeriod.entries) {
+            val date = "2026-02-12"
+            val result = CombinedSummaryCalculator.calculate(
+                period, LocalDate.parse(date),
+                listOf(expense("food", date, 2000), expense("pay", date, 10000, TransactionType.INCOME)),
+                listOf(
+                    gambling("bet", date, 1200, 500),
+                    gambling("trade", date, 400, 900).copy(gameType = " Ｆｘ "),
+                ),
+            )
+            expected.forEach { (selected, totals) ->
+                assertEquals("$period $selected", totals, result.totalsFor(selected))
+            }
+            assertEquals(expected[setOf(household)], result.household)
+            assertEquals(expected[setOf(gambling)], result.gambling)
+            assertEquals(expected[setOf(fx)], result.fx)
+            assertEquals(expected[SummaryLedger.entries.toSet()], result.combined)
+        }
+    }
+
+    @Test
     fun `month summary combines household and gambling cash flow`() {
         val result =
             CombinedSummaryCalculator.calculate(

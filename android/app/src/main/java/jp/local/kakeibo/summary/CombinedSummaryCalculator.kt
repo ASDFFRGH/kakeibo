@@ -23,6 +23,12 @@ enum class CombinedPeriod(val displayName: String) {
         }
 }
 
+enum class SummaryLedger(val label: String) {
+    HOUSEHOLD("家計簿"),
+    GAMBLING(RecordLedger.GAMBLING.label),
+    FX(RecordLedger.FX.label),
+}
+
 /** Amounts and the number of source records included in one part of a combined summary. */
 data class CombinedTotals(
     val totalIncome: Long,
@@ -39,8 +45,25 @@ data class CombinedSummaryResult(
     val household: CombinedTotals,
     val gambling: CombinedTotals,
     val fx: CombinedTotals,
-    val combined: CombinedTotals,
-)
+) {
+    val combined: CombinedTotals get() = totalsFor(SummaryLedger.entries.toSet())
+
+    operator fun get(ledger: SummaryLedger): CombinedTotals = when (ledger) {
+        SummaryLedger.HOUSEHOLD -> household
+        SummaryLedger.GAMBLING -> gambling
+        SummaryLedger.FX -> fx
+    }
+
+    fun totalsFor(included: Set<SummaryLedger>): CombinedTotals {
+        val parts = included.map(::get)
+        return CombinedTotals(
+            totalIncome = parts.sumOf { it.totalIncome },
+            totalExpense = parts.sumOf { it.totalExpense },
+            balance = parts.sumOf { it.balance },
+            recordCount = parts.sumOf { it.recordCount },
+        )
+    }
+}
 
 /** Stakes are expenses and payouts are income. Count each source record exactly once. */
 object CombinedSummaryCalculator {
@@ -60,14 +83,6 @@ object CombinedSummaryCalculator {
         )
         val gambling = ledgerMetrics(ledgers[RecordLedger.GAMBLING])
         val fx = ledgerMetrics(ledgers[RecordLedger.FX])
-        val combined =
-            CombinedTotals(
-                totalIncome = household.totalIncome + gambling.totalIncome + fx.totalIncome,
-                totalExpense = household.totalExpense + gambling.totalExpense + fx.totalExpense,
-                balance = household.balance + gambling.balance + fx.balance,
-                recordCount = household.recordCount + gambling.recordCount + fx.recordCount,
-            )
-
         return CombinedSummaryResult(
             period = period,
             anchorDate = anchorDate,
@@ -76,7 +91,6 @@ object CombinedSummaryCalculator {
             household = household,
             gambling = gambling,
             fx = fx,
-            combined = combined,
         )
     }
 

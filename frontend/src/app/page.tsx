@@ -8,20 +8,11 @@ import {
   useState,
 } from "react";
 import {
-  BarChart3,
-  CalendarDays,
-  ChevronLeft,
   ChevronRight,
   ClipboardList,
-  LineChart,
-  Menu,
   Pencil,
-  Plus,
-  RefreshCw,
   RotateCcw,
-  Settings,
   Trash2,
-  WalletCards,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -30,7 +21,7 @@ import { api, Category, Expense } from "../lib/api";
 import { localToday, monthEnd } from "../lib/calendar-date.mjs";
 import { orderCategoriesByExpenseFrequency } from "../lib/category-order.mjs";
 import { resolveMonth } from "../lib/summary-period.mjs";
-import { LedgerNavigation } from "./components/LedgerNavigation";
+import { LedgerCalendar, LedgerHeader } from "./components/LedgerCalendar";
 
 const money = new Intl.NumberFormat("ja-JP", {
   style: "currency",
@@ -57,7 +48,6 @@ function Home() {
     [selectedDate, setSelectedDate] = useState(() =>
       searchParams.has("month") ? `${month}-01` : localToday(),
     ),
-    [navOpen, setNavOpen] = useState(false),
     [dialog, setDialog] = useState<"expense" | "category" | "trash" | null>(
       null,
     ),
@@ -107,7 +97,6 @@ function Home() {
     });
     return balances;
   }, [expenses]);
-  const calendarDays = useMemo(() => buildCalendarDays(month), [month]);
   const shift = (delta: number) => {
     const d = new Date(
       Number(month.slice(0, 4)),
@@ -134,166 +123,38 @@ function Home() {
   };
   return (
     <main className="calendar-page">
-      <header className="app-topbar">
-        <button
-          className="menu-button"
-          aria-label="メニューを開く"
-          onClick={() => setNavOpen(true)}
-        >
-          <Menu />
-        </button>
-        <div className="brand">
-          <WalletCards />
-          <span>My 家計簿</span>
-        </div>
-        <nav className="desktop-nav" aria-label="メインナビゲーション">
-          <Link className="active" href="/">
-            <CalendarDays size={17} />
-            カレンダー
-          </Link>
-          <Link href={`/summary?month=${month}`}>
-            <BarChart3 size={17} />
-            サマリー
-          </Link>
-          <Link href="/graph">
-            <LineChart size={17} />
-            グラフ
-          </Link>
-          <Link href="/monthly-entry">
-            <ClipboardList size={17} />
-            まとめて入力
-          </Link>
-        </nav>
-        <div className="desktop-actions">
-          <button title="カテゴリ" onClick={() => setDialog("category")}>
-            <Settings size={18} />
-          </button>
-          <button title="ゴミ箱" onClick={() => setDialog("trash")}>
-            <Trash2 size={18} />
-          </button>
-          <button title="再読み込み" onClick={() => void load()}>
-            <RefreshCw size={18} />
-          </button>
-          <button
-            className="primary"
-            onClick={() => {
-              setEditing(null);
-              setDialog("expense");
-            }}
-          >
-            <Plus size={18} />
-            収支を追加
-          </button>
-        </div>
-      </header>
-
-      <LedgerNavigation active="household" month={month} />
-
-      {navOpen && (
-        <div
-          className="nav-scrim"
-          onMouseDown={(event) =>
-            event.target === event.currentTarget && setNavOpen(false)
-          }
-        >
-          <aside className="app-drawer" aria-label="メインメニュー">
-            <h1>My 家計簿</h1>
-            <button className="active" onClick={() => setNavOpen(false)}>
-              <CalendarDays />
-              カレンダー
-            </button>
-            <Link href={`/summary?month=${month}`}>
-              <BarChart3 />
-              サマリー
-            </Link>
-            <Link href="/graph">
-              <LineChart />
-              グラフ
-            </Link>
-            <button
-              onClick={() => {
-                setNavOpen(false);
-                setDialog("category");
-              }}
-            >
-              <Settings />
-              カテゴリ
-            </button>
-            <button
-              onClick={() => {
-                setNavOpen(false);
-                setDialog("trash");
-              }}
-            >
-              <Trash2 />
-              ゴミ箱
-            </button>
-            <Link href="/monthly-entry">
-              <ClipboardList />
-              まとめて入力
-            </Link>
-          </aside>
-        </div>
-      )}
-
+      <LedgerHeader
+        ledger="household"
+        month={month}
+        loading={loading}
+        onAdd={() => {
+          setEditing(null);
+          setDialog("expense");
+        }}
+        onTrash={() => setDialog("trash")}
+        onCategories={() => setDialog("category")}
+        onReload={load}
+      />
       {error && <div className="error">{error}</div>}
       <div className="calendar-dashboard">
         <div className="calendar-panel">
-          <section className="calendar-toolbar">
-            <button aria-label="前月" onClick={() => shift(-1)}>
-              <ChevronLeft />
-            </button>
-            <strong>
-              <CalendarDays size={23} />
-              {formatMonth(month)}
-            </strong>
-            <button aria-label="翌月" onClick={() => shift(1)}>
-              <ChevronRight />
-            </button>
-          </section>
-          <section
-            className="calendar-card"
-            aria-label={`${formatMonth(month)}のカレンダー`}
-          >
-            <div className="weekday-row" aria-hidden="true">
-              {["日", "月", "火", "水", "木", "金", "土"].map((day, index) => (
-                <span
-                  className={
-                    index === 0 ? "sunday" : index === 6 ? "saturday" : ""
-                  }
-                  key={day}
+          <LedgerCalendar
+            ledger="household"
+            month={month}
+            selectedDate={selectedDate}
+            onShift={shift}
+            onSelect={setSelectedDate}
+            renderAmounts={(date) => {
+              const balance = dailyBalances.get(date);
+              return balance === undefined ? null : (
+                <small
+                  className={balance >= 0 ? "income-amount" : "expense-amount"}
                 >
-                  {day}
-                </span>
-              ))}
-            </div>
-            <div className="calendar-grid">
-              {calendarDays.map((date, index) =>
-                date ? (
-                  <button
-                    className={date === selectedDate ? "selected" : ""}
-                    key={date}
-                    onClick={() => setSelectedDate(date)}
-                  >
-                    <span>{Number(date.slice(8, 10))}</span>
-                    {dailyBalances.has(date) && (
-                      <small
-                        className={
-                          (dailyBalances.get(date) ?? 0) >= 0
-                            ? "income-amount"
-                            : "expense-amount"
-                        }
-                      >
-                        {signedMoney(dailyBalances.get(date) ?? 0)}
-                      </small>
-                    )}
-                  </button>
-                ) : (
-                  <span className="calendar-blank" key={`blank-${index}`} />
-                ),
-              )}
-            </div>
-          </section>
+                  {signedMoney(balance)}
+                </small>
+              );
+            }}
+          />
           <div className="calendar-balance">
             <span>
               <small>収入</small>
@@ -379,20 +240,11 @@ function Home() {
         </section>
       </div>
 
-      <button
-        className="calendar-fab"
-        onClick={() => {
-          setEditing(null);
-          setDialog("expense");
-        }}
-      >
-        <Plus />
-        収支を追加
-      </button>
       {dialog === "expense" && (
         <ExpenseDialog
           categories={categories}
           expense={editing}
+          selectedDate={selectedDate}
           close={closeDialog}
           saved={async () => {
             closeDialog();
@@ -418,24 +270,6 @@ function Home() {
   );
 }
 
-function buildCalendarDays(month: string): (string | null)[] {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const firstWeekday = new Date(year, monthNumber - 1, 1).getDay();
-  const lastDay = Number(monthEnd(month).slice(8, 10));
-  return [
-    ...Array<null>(firstWeekday).fill(null),
-    ...Array.from(
-      { length: lastDay },
-      (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`,
-    ),
-  ];
-}
-
-function formatMonth(month: string) {
-  const [year, monthNumber] = month.split("-");
-  return `${year}年${Number(monthNumber)}月`;
-}
-
 function formatSelectedDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString("ja-JP", {
     month: "long",
@@ -451,16 +285,18 @@ function signedMoney(value: number) {
 function ExpenseDialog({
   categories,
   expense,
+  selectedDate,
   close,
   saved,
 }: {
   categories: Category[];
   expense: Expense | null;
+  selectedDate: string;
   close: () => void;
   saved: () => Promise<void>;
 }) {
   const initialType = expense?.type ?? "expense";
-  const [date, setDate] = useState(expense?.date ?? localToday()),
+  const [date, setDate] = useState(expense?.date ?? selectedDate),
     [amount, setAmount] = useState(expense?.amount.toString() ?? ""),
     [type, setType] = useState<Expense["type"]>(initialType),
     [category, setCategory] = useState(

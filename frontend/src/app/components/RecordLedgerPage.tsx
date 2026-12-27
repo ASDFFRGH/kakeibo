@@ -8,22 +8,9 @@ import {
   useMemo,
   useState,
 } from "react";
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  Dices,
-  TrendingUp,
-  BarChart3,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ChevronRight, RotateCcw, Trash2, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
-import { LedgerNavigation } from "./LedgerNavigation";
+import { LedgerCalendar, LedgerHeader } from "./LedgerCalendar";
 import { api, GamblingRecord } from "../../lib/api";
 import { localToday } from "../../lib/calendar-date.mjs";
 import {
@@ -59,14 +46,13 @@ const gameTypes = [
 
 export function RecordLedgerPage({ ledger }: { ledger: RecordLedger }) {
   return (
-    <Suspense fallback={<main className="gambling-page" />}>
-      <LedgerCalendar ledger={ledger} />
+    <Suspense fallback={<main className="calendar-page" />}>
+      <RecordCalendar ledger={ledger} />
     </Suspense>
   );
 }
 
-function LedgerCalendar({ ledger }: { ledger: RecordLedger }) {
-  const LedgerIcon = ledger === "fx" ? TrendingUp : Dices;
+function RecordCalendar({ ledger }: { ledger: RecordLedger }) {
   const searchParams = useSearchParams();
   const [month, setMonth] = useState(() =>
     resolveMonth(searchParams.get("month"), localToday()),
@@ -107,7 +93,6 @@ function LedgerCalendar({ ledger }: { ledger: RecordLedger }) {
     [records, selectedDate],
   );
   const totalsByDate = useMemo(() => dailyTotals(records), [records]);
-  const calendarDays = useMemo(() => buildCalendarDays(month), [month]);
 
   const shift = (amount: number) => {
     const nextMonth = shiftGamblingMonth(month, amount);
@@ -151,47 +136,15 @@ function LedgerCalendar({ ledger }: { ledger: RecordLedger }) {
   };
 
   return (
-    <main className="gambling-page">
-      <header className="gambling-header">
-        <div className="brand">
-          <LedgerIcon />
-          <span>{ledgerLabels[ledger]}収支</span>
-        </div>
-        <div className="gambling-header-actions">
-          <Link
-            className="gambling-summary-link"
-            href={`/${ledger}/summary?scope=month&month=${encodeURIComponent(month)}`}
-          >
-            <BarChart3 size={18} />
-            集計
-          </Link>
-          <button
-            className="gambling-icon-button"
-            type="button"
-            aria-label={`${ledgerLabels[ledger]}収支のゴミ箱を開く`}
-            title="ゴミ箱"
-            onClick={() => setDialog("trash")}
-          >
-            <Trash2 size={18} />
-          </button>
-          <button
-            className="gambling-icon-button"
-            type="button"
-            aria-label="記録を再読み込み"
-            title="再読み込み"
-            disabled={loading}
-            onClick={() => void load()}
-          >
-            <RefreshCw size={18} />
-          </button>
-          <button className="primary gambling-add-button" onClick={startAdding}>
-            <Plus size={18} />
-            記録を追加
-          </button>
-        </div>
-      </header>
-
-      <LedgerNavigation active={ledger} month={month} />
+    <main className="calendar-page">
+      <LedgerHeader
+        ledger={ledger}
+        month={month}
+        loading={loading}
+        onAdd={startAdding}
+        onTrash={() => setDialog("trash")}
+        onReload={load}
+      />
 
       {error && (
         <div className="error" role="alert">
@@ -204,53 +157,18 @@ function LedgerCalendar({ ledger }: { ledger: RecordLedger }) {
         </div>
       )}
 
-      <div className="calendar-dashboard gambling-calendar-dashboard">
+      <div className="calendar-dashboard">
         <div className="calendar-panel">
-          <section className="calendar-toolbar">
-            <button aria-label="前月" onClick={() => shift(-1)}>
-              <ChevronLeft />
-            </button>
-            <strong>
-              <CalendarDays size={23} />
-              {formatMonth(month)}
-            </strong>
-            <button aria-label="翌月" onClick={() => shift(1)}>
-              <ChevronRight />
-            </button>
-          </section>
-          <section
-            className="calendar-card"
-            aria-label={`${formatMonth(month)}のカレンダー`}
-          >
-            <div className="weekday-row" aria-hidden="true">
-              {["日", "月", "火", "水", "木", "金", "土"].map((day, index) => (
-                <span
-                  className={
-                    index === 0 ? "sunday" : index === 6 ? "saturday" : ""
-                  }
-                  key={day}
-                >
-                  {day}
-                </span>
-              ))}
-            </div>
-            <div className="calendar-grid">
-              {calendarDays.map((date, index) =>
-                date ? (
-                  <button
-                    className={date === selectedDate ? "selected" : ""}
-                    key={date}
-                    onClick={() => setSelectedDate(date)}
-                  >
-                    <span>{Number(date.slice(8, 10))}</span>
-                    <CalendarDayAmounts totals={totalsByDate.get(date)} />
-                  </button>
-                ) : (
-                  <span className="calendar-blank" key={`blank-${index}`} />
-                ),
-              )}
-            </div>
-          </section>
+          <LedgerCalendar
+            ledger={ledger}
+            month={month}
+            selectedDate={selectedDate}
+            onShift={shift}
+            onSelect={setSelectedDate}
+            renderAmounts={(date) => (
+              <CalendarDayAmounts totals={totalsByDate.get(date)} />
+            )}
+          />
           <div className="calendar-balance">
             <span>
               <small>投資額</small>
@@ -277,13 +195,13 @@ function LedgerCalendar({ ledger }: { ledger: RecordLedger }) {
           aria-labelledby="gambling-selected-date"
         >
           <div className="selected-day-heading">
-            <span>選択日の記録</span>
+            <span>選択日の明細</span>
             <h2 id="gambling-selected-date">{formatDate(selectedDate)}</h2>
           </div>
           {loading ? (
             <div className="day-empty">読み込み中...</div>
           ) : selectedRecords.length === 0 ? (
-            <div className="day-empty">この日の記録はありません</div>
+            <div className="day-empty">この日の収支はありません</div>
           ) : (
             <div className="transaction-cards">
               {selectedRecords.map((record) => {
@@ -321,11 +239,6 @@ function LedgerCalendar({ ledger }: { ledger: RecordLedger }) {
           )}
         </section>
       </div>
-
-      <button className="gambling-fab" onClick={startAdding}>
-        <Plus />
-        記録を追加
-      </button>
 
       {dialog === "record" && (
         <GamblingRecordDialog
@@ -711,27 +624,9 @@ function GamblingTrashDialog({
   );
 }
 
-function formatMonth(month: string) {
-  const [year, monthNumber] = month.split("-");
-  return `${year}年${Number(monthNumber)}月`;
-}
-
-function buildCalendarDays(month: string): (string | null)[] {
-  const [year, monthNumber] = month.split("-").map(Number);
-  const firstWeekday = new Date(year, monthNumber - 1, 1).getDay();
-  const lastDay = Number(gamblingMonthRange(month).to.slice(8, 10));
-  return [
-    ...Array<null>(firstWeekday).fill(null),
-    ...Array.from(
-      { length: lastDay },
-      (_, index) => `${month}-${String(index + 1).padStart(2, "0")}`,
-    ),
-  ];
-}
-
 function formatDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString("ja-JP", {
-    month: "numeric",
+    month: "long",
     day: "numeric",
     weekday: "short",
   });

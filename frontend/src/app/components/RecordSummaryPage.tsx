@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Dices,
+  List,
   TrendingUp,
   RefreshCw,
 } from "lucide-react";
@@ -94,7 +95,8 @@ function LedgerSummary({ ledger }: { ledger: RecordLedger }) {
             className="secondary gambling-back-link"
             href={`/${ledger}?month=${monthQuery}`}
           >
-            記録一覧へ
+            <List size={18} />
+            カレンダー
           </Link>
         </div>
       </header>
@@ -104,7 +106,7 @@ function LedgerSummary({ ledger }: { ledger: RecordLedger }) {
       <section className="gambling-heading gambling-summary-heading">
         <div>
           <span>記録をまとめて確認</span>
-          <h1>{ledgerLabels[ledger]}収支の集計</h1>
+          <h1>{ledgerLabels[ledger]}収支のサマリー</h1>
           <p>
             月別では{ledger === "fx" ? "取引日" : "種目"}
             ごとに、全期間では月ごとに収支を確認できます。
@@ -195,7 +197,8 @@ function LedgerSummary({ ledger }: { ledger: RecordLedger }) {
                   className="secondary"
                   href={`/${ledger}?month=${monthQuery}`}
                 >
-                  記録一覧へ
+                  <List size={18} />
+                  カレンダー
                 </Link>
               </section>
             ) : (

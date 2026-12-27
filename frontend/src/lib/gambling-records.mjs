@@ -1,4 +1,5 @@
 import { monthEnd } from "./calendar-date.mjs";
+import { periodBounds, shiftAnchor } from "./summary-period.mjs";
 
 export const ledgerLabels = { gambling: "ギャンブル", fx: "FX" };
 
@@ -46,6 +47,61 @@ export function dailyTotals(records) {
   return totalsBy(records, (record) => record.date);
 }
 
+// Match the household report's time buckets. A trade with both amounts is one record.
+export function recordPeriodReport(records, ledger, period, anchor) {
+  const { from, to } = periodBounds(anchor, period);
+  const step = period === "year" ? "month" : "day";
+  const buckets = new Map();
+  for (let date = from; date <= to; date = shiftAnchor(date, step, 1)) {
+    const key = step === "month" ? date.slice(0, 7) : date;
+    const end = step === "month" ? monthEnd(key) : date;
+    buckets.set(key, {
+      key,
+      from: date,
+      to: end,
+      expense_amount: 0,
+      income_amount: 0,
+      balance: 0,
+      expense_count: 0,
+      income_count: 0,
+      record_count: 0,
+    });
+    if (end === to) break;
+  }
+  const report = {
+    period,
+    anchor_date: anchor,
+    from,
+    to,
+    buckets: [...buckets.values()],
+    total_expense: 0,
+    total_income: 0,
+    balance: 0,
+    expense_count: 0,
+    income_count: 0,
+  };
+  for (const record of recordsByLedger(records)[ledger]) {
+    const key = step === "month" ? record.date.slice(0, 7) : record.date;
+    const bucket = buckets.get(key);
+    if (!bucket || record.date < bucket.from || record.date > bucket.to)
+      continue;
+    bucket.expense_amount += record.stake_amount;
+    bucket.income_amount += record.payout_amount;
+    bucket.balance = bucket.income_amount - bucket.expense_amount;
+    bucket.record_count++;
+    if (record.stake_amount > 0) bucket.expense_count++;
+    if (record.payout_amount > 0) bucket.income_count++;
+  }
+  for (const bucket of report.buckets) {
+    report.total_expense += bucket.expense_amount;
+    report.total_income += bucket.income_amount;
+    report.balance += bucket.balance;
+    report.expense_count += bucket.expense_count;
+    report.income_count += bucket.income_count;
+  }
+  return report;
+}
+
 export function ledgerSummary(records, ledger, month) {
   const active = recordsByLedger(records)[ledger];
   const selected = month
@@ -85,17 +141,25 @@ export function householdTotals(expenses) {
   };
 }
 
-export function combinedSummary(household, records) {
+export function combinedSummary(
+  household,
+  records,
+  included = { household: true, gambling: true, fx: true },
+) {
   const ledgers = recordsByLedger(records);
   const gambling = ledgerTotals(ledgers.gambling);
   const fx = ledgerTotals(ledgers.fx);
-  return {
-    gambling,
-    fx,
-    totalIncome: (household?.total_income ?? 0) + gambling.payout + fx.payout,
-    totalExpense: (household?.total_expense ?? 0) + gambling.stake + fx.stake,
-    totalBalance: (household?.balance ?? 0) + gambling.balance + fx.balance,
-  };
+  let totalIncome = included.household ? (household?.total_income ?? 0) : 0;
+  let totalExpense = included.household ? (household?.total_expense ?? 0) : 0;
+  let totalBalance = included.household ? (household?.balance ?? 0) : 0;
+  const totals = { gambling, fx };
+  for (const ledger of ["gambling", "fx"]) {
+    if (!included[ledger]) continue;
+    totalIncome += totals[ledger].payout;
+    totalExpense += totals[ledger].stake;
+    totalBalance += totals[ledger].balance;
+  }
+  return { gambling, fx, totalIncome, totalExpense, totalBalance };
 }
 
 export function gamblingMonthRange(month) {

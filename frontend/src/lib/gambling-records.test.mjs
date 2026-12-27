@@ -8,6 +8,7 @@ import {
   ledgerForGameType,
   ledgerSummary,
   ledgerTotals,
+  recordPeriodReport,
   recordsByLedger,
   shiftGamblingMonth,
 } from "./gambling-records.mjs";
@@ -102,6 +103,41 @@ test("monthly gambling groups only games in descending order of stake", () => {
   });
 });
 
+test("period reports include only active records for the selected ledger", () => {
+  const games = recordPeriodReport(records, "gambling", "month", "2026-03-20");
+  assert.equal(games.buckets.length, 31);
+  assert.equal(games.total_expense, 3500);
+  assert.equal(games.total_income, 2000);
+  assert.equal(games.balance, -1500);
+  assert.equal(games.buckets[3].record_count, 2);
+  assert.equal(games.buckets[3].balance, -500);
+  assert.equal(games.buckets[4].record_count, 0);
+
+  const trades = recordPeriodReport(records, "fx", "day", "2026-03-02");
+  assert.equal(trades.buckets.length, 1);
+  assert.equal(trades.buckets[0].record_count, 2);
+  assert.equal(trades.expense_count, 2);
+  assert.equal(trades.income_count, 1);
+  assert.equal(trades.balance, 600);
+});
+
+test("reports start weeks on Monday and group years into twelve months", () => {
+  const week = recordPeriodReport(records, "fx", "week", "2026-03-01");
+  assert.equal(week.from, "2026-02-23");
+  assert.equal(week.to, "2026-03-01");
+  assert.equal(week.buckets.length, 7);
+  assert.equal(week.balance, 10);
+  const year = recordPeriodReport(records, "fx", "year", "2026-03-01");
+  assert.equal(year.buckets.length, 12);
+  assert.equal(year.buckets[1].to, "2026-02-28");
+  assert.equal(year.buckets[2].record_count, 3);
+  assert.equal(year.buckets[2].balance, 800);
+  assert.equal(year.balance, 810);
+  const empty = recordPeriodReport(records, "fx", "month", "2024-02-01");
+  assert.equal(empty.buckets.length, 29);
+  assert.equal(empty.balance, 0);
+});
+
 test("monthly FX groups trades by date, excluding games and deleted records", () => {
   const { rows, totals } = ledgerSummary(records, "fx", "2026-03");
   assert.deepEqual(rows, [
@@ -138,6 +174,30 @@ test("combined totals include each active record exactly once", () => {
     totalExpense: 9010,
     totalBalance: 7330,
   });
+});
+
+test("all checkbox combinations affect only the combined totals", () => {
+  const household = { total_income: 10000, total_expense: 2000, balance: 8000 };
+  const breakdown = combinedSummary(household, records);
+  for (const [home, gambling, fx, income, expense, balance] of [
+    [false, false, false, 0, 0, 0],
+    [true, false, false, 10000, 2000, 8000],
+    [false, true, false, 2120, 3600, -1480],
+    [false, false, true, 4220, 3410, 810],
+    [true, true, false, 12120, 5600, 6520],
+    [true, false, true, 14220, 5410, 8810],
+    [false, true, true, 6340, 7010, -670],
+    [true, true, true, 16340, 9010, 7330],
+  ]) {
+    const included = { household: home, gambling, fx };
+    assert.deepEqual(combinedSummary(household, records, included), {
+      gambling: breakdown.gambling,
+      fx: breakdown.fx,
+      totalIncome: income,
+      totalExpense: expense,
+      totalBalance: balance,
+    });
+  }
 });
 
 test("returns zero totals for an empty month", () => {

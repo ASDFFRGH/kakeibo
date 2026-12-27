@@ -57,6 +57,11 @@ function CombinedSummaryPage() {
     typeof householdTotals
   > | null>(null);
   const [records, setRecords] = useState<GamblingRecord[]>([]);
+  const [included, setIncluded] = useState({
+    household: true,
+    gambling: true,
+    fx: true,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -97,8 +102,8 @@ function CombinedSummaryPage() {
     void load();
   }, [load]);
   const { gambling, fx, totalBalance, totalIncome, totalExpense } = useMemo(
-    () => combinedSummary(household, records),
-    [household, records],
+    () => combinedSummary(household, records, included),
+    [household, records, included],
   );
   const householdBalance = household?.balance ?? 0;
   const shift = (amount: number) => {
@@ -136,7 +141,6 @@ function CombinedSummaryPage() {
       <LedgerNavigation active="combined" month={month} />
       <section className="combined-summary-heading">
         <div>
-          <span>家計簿・ギャンブル・FXの収支を合算</span>
           <h1>全体の収支</h1>
         </div>
         <div className="combined-period-controls" aria-label="集計期間">
@@ -198,6 +202,24 @@ function CombinedSummaryPage() {
           )}
         </div>
       </section>
+      <fieldset className="combined-inclusion">
+        <legend>合計に含める</legend>
+        <div>
+          {(["household", "gambling", "fx"] as const).map((ledger) => (
+            <label key={ledger}>
+              <input
+                type="checkbox"
+                checked={included[ledger]}
+                onChange={(event) => {
+                  const checked = event.currentTarget.checked;
+                  setIncluded((current) => ({ ...current, [ledger]: checked }));
+                }}
+              />
+              {ledger === "household" ? "家計簿" : ledgerLabels[ledger]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
       {error ? (
         <div className="error combined-summary-error" role="alert">
           {error}
@@ -209,8 +231,13 @@ function CombinedSummaryPage() {
           <section
             className="combined-total"
             aria-label={`${periodLabel}の合計収支`}
+            aria-live="polite"
+            aria-atomic="true"
           >
-            <span>{periodLabel}の合計収支</span>
+            <span>
+              {periodLabel}の合計収支
+              {!Object.values(included).some(Boolean) && "（選択なし）"}
+            </span>
             <strong className={amountClass(totalBalance)}>
               {signedMoney(totalBalance)}
             </strong>
@@ -231,6 +258,7 @@ function CombinedSummaryPage() {
                   {period === "all" ? "月別サマリーへ" : "家計簿サマリーへ"}
                 </Link>
               </div>
+              {!included.household && <small>合計対象外</small>}
               <dl>
                 <div>
                   <dt>収入</dt>
@@ -266,6 +294,7 @@ function CombinedSummaryPage() {
                         : "全期間の集計へ"}
                     </Link>
                   </div>
+                  {!included[ledger] && <small>合計対象外</small>}
                   <dl>
                     <div>
                       <dt>投資額</dt>

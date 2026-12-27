@@ -5,21 +5,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,35 +24,24 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Tab
@@ -73,33 +57,31 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import jp.local.kakeibo.RecordReportScreen
 import jp.local.kakeibo.data.GamblingRecordEntity
-import jp.local.kakeibo.expense.calendarDates
+import jp.local.kakeibo.expense.DayTotals
 import jp.local.kakeibo.expense.coerceDay
+import jp.local.kakeibo.navigation.CalendarLedger
+import jp.local.kakeibo.navigation.LedgerMonthPage
+import jp.local.kakeibo.navigation.LedgerMonthPager
+import jp.local.kakeibo.navigation.LedgerPage
+import jp.local.kakeibo.navigation.LedgerScaffold
+import jp.local.kakeibo.navigation.LedgerStatusBar
+import jp.local.kakeibo.navigation.MonthSelector
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 private val gameTypeSuggestions = listOf("パチンコ", "スロット", "競馬", "競艇", "競輪", "株", "その他")
-private const val GAMBLING_MONTH_PAGER_PAGE_COUNT = 2_401
-private const val GAMBLING_MONTH_PAGER_INITIAL_PAGE = GAMBLING_MONTH_PAGER_PAGE_COUNT / 2
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GamblingRoute(
     ledger: RecordLedger,
@@ -109,25 +91,20 @@ fun GamblingRoute(
     val state by viewModel.state.collectAsState()
     var editorOpen by remember { mutableStateOf(false) }
     var editingRecord by remember { mutableStateOf<GamblingRecordEntity?>(null) }
-    var trashOpen by rememberSaveable { mutableStateOf(false) }
-    var summaryOpen by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(LedgerPage.CALENDAR) }
+    var scrolling by remember { mutableStateOf(false) }
     var selectedMonthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selectedDateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val selectedMonth = YearMonth.parse(selectedMonthText)
     val selectedDate = selectedMonth.coerceDay(
         runCatching { LocalDate.parse(selectedDateText).dayOfMonth }.getOrDefault(1),
     )
-    val snackbar = remember { SnackbarHostState() }
     val fullscreen = editorOpen || editingRecord != null
 
+    LedgerStatusBar(page, fullscreen)
     LaunchedEffect(fullscreen) { onFullscreenChange(fullscreen) }
     DisposableEffect(Unit) {
         onDispose { onFullscreenChange(false) }
-    }
-    LaunchedEffect(state.message) {
-        state.message?.let {
-            snackbar.showSnackbar(it, duration = SnackbarDuration.Long)
-        }
     }
 
     if (fullscreen) {
@@ -155,304 +132,63 @@ fun GamblingRoute(
         return
     }
 
-    if (summaryOpen) {
-        BackHandler(onBack = { summaryOpen = false })
-        GamblingSummaryPage(
-            ledger = ledger,
-            ledgers = state.records,
-            selectedMonth = selectedMonth,
-            onMonthChange = { selectedMonthText = it.toString() },
-            onBack = { summaryOpen = false },
-        )
-        return
-    }
-
-    BackHandler(enabled = trashOpen) { trashOpen = false }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = {
-                        Text(
-                            if (trashOpen) "${ledger.label}のゴミ箱" else "${ledger.label}収支",
-                            fontWeight = FontWeight.Bold,
-                        )
-                    },
-                    navigationIcon = {
-                        if (trashOpen) {
-                            IconButton(onClick = { trashOpen = false }) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "収支一覧に戻る")
-                            }
-                        }
-                    },
-                    actions = {
-                        if (!trashOpen) {
-                            IconButton(onClick = { summaryOpen = true }) {
-                                Icon(Icons.Outlined.Assessment, "${ledger.label}収支の集計を開く")
-                            }
-                            IconButton(onClick = { trashOpen = true }) {
-                                Icon(Icons.Outlined.Delete, "${ledger.label}のゴミ箱を開く")
-                            }
-                            IconButton(
-                                onClick = viewModel::sync,
-                                enabled = !state.syncing,
-                            ) {
-                                Icon(Icons.Outlined.Sync, "ギャンブルとFXの収支を同期")
-                            }
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                    ),
-                )
-                if (state.syncing) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-        },
-        floatingActionButton = {
-            if (!trashOpen) {
-                ExtendedFloatingActionButton(
-                    onClick = { editorOpen = true },
-                    icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                    text = { Text("収支を追加") },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
-        },
-        snackbarHost = { SnackbarHost(snackbar) },
-    ) { padding ->
-        if (trashOpen) {
-            GamblingTrash(
+    val changeMonth: (YearMonth) -> Unit = { selectedMonthText = it.toString() }
+    LedgerScaffold(
+        title = "${ledger.label}収支",
+        page = page,
+        onNavigate = { page = it },
+        month = selectedMonth,
+        onMonthChange = changeMonth,
+        syncing = state.syncing,
+        syncMessages = viewModel.syncMessages,
+        onSync = viewModel::sync,
+        onAdd = { editorOpen = true },
+        scrolling = scrolling,
+    ) { modifier ->
+        when (page) {
+            LedgerPage.REPORT -> RecordReportScreen(
+                ledgers = state.records,
+                ledger = ledger,
+                initialAnchorDate = selectedDate,
+                onAnchorDateChange = { date ->
+                    selectedDateText = date.toString()
+                    changeMonth(YearMonth.from(date))
+                },
+                modifier = modifier,
+            )
+            LedgerPage.SUMMARY -> GamblingSummaryPage(
+                ledger = ledger,
+                ledgers = state.records,
+                selectedMonth = selectedMonth,
+                onMonthChange = changeMonth,
+                modifier = modifier,
+            )
+            LedgerPage.TRASH -> GamblingTrash(
                 records = state.deletedRecords[ledger],
                 onRestore = viewModel::restore,
-                modifier = Modifier.padding(padding),
+                modifier = modifier,
             )
-        } else {
-            GamblingLedger(
-                records = state.records[ledger],
-                selectedMonth = selectedMonth,
-                onMonthChange = { selectedMonthText = it.toString() },
-                selectedDate = selectedDate,
-                onDateChange = { selectedDateText = it.toString() },
-                onEdit = { editingRecord = it },
-                modifier = Modifier.padding(padding),
-            )
-        }
-    }
-}
-
-@Composable
-private fun GamblingLedger(
-    records: List<GamblingRecordEntity>,
-    selectedMonth: YearMonth,
-    onMonthChange: (YearMonth) -> Unit,
-    selectedDate: LocalDate,
-    onDateChange: (LocalDate) -> Unit,
-    onEdit: (GamblingRecordEntity) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val pagerAnchorMonthText by rememberSaveable { mutableStateOf(selectedMonth.toString()) }
-    val pagerAnchorMonth = remember(pagerAnchorMonthText) { YearMonth.parse(pagerAnchorMonthText) }
-    val pagerState =
-        rememberPagerState(
-            initialPage = GAMBLING_MONTH_PAGER_INITIAL_PAGE,
-            pageCount = { GAMBLING_MONTH_PAGER_PAGE_COUNT },
-        )
-
-    LaunchedEffect(pagerState, pagerAnchorMonth) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                onMonthChange(
-                    pagerAnchorMonth.plusMonths(
-                        (page - GAMBLING_MONTH_PAGER_INITIAL_PAGE).toLong(),
-                    ),
-                )
-            }
-    }
-    LaunchedEffect(selectedMonth, pagerAnchorMonth) {
-        val monthOffset = ChronoUnit.MONTHS.between(pagerAnchorMonth, selectedMonth)
-        val targetPage = GAMBLING_MONTH_PAGER_INITIAL_PAGE.toLong() + monthOffset
-        if (
-            targetPage in 0 until GAMBLING_MONTH_PAGER_PAGE_COUNT.toLong() &&
-            pagerState.currentPage != targetPage.toInt()
-        ) {
-            pagerState.animateScrollToPage(targetPage.toInt())
-        }
-    }
-
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-            MonthSelector(selectedMonth = selectedMonth, onMonthChange = onMonthChange)
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            key = { it },
-        ) { page ->
-            val pageMonth =
-                pagerAnchorMonth.plusMonths((page - GAMBLING_MONTH_PAGER_INITIAL_PAGE).toLong())
-            GamblingMonthPage(
-                records = records,
-                month = pageMonth,
-                selectedDate = pageMonth.coerceDay(selectedDate.dayOfMonth),
-                onDateChange = onDateChange,
-                onEdit = onEdit,
-            )
-        }
-    }
-}
-
-@Composable
-private fun GamblingMonthPage(
-    records: List<GamblingRecordEntity>,
-    month: YearMonth,
-    selectedDate: LocalDate,
-    onDateChange: (LocalDate) -> Unit,
-    onEdit: (GamblingRecordEntity) -> Unit,
-) {
-    val monthlyRecords =
-        remember(records, month) {
-            records.filter { record ->
-                runCatching { YearMonth.from(LocalDate.parse(record.date)) }.getOrNull() == month
-            }
-        }
-    val selectedRecords =
-        remember(monthlyRecords, selectedDate) {
-            monthlyRecords.filter { it.date == selectedDate.toString() }
-        }
-
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            GamblingMonthCalendar(
-                month = month,
-                selectedDate = selectedDate,
-                records = monthlyRecords,
-                onDateClick = onDateChange,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            GamblingMonthlyBalance(monthlyRecords)
-        }
-        Text(
-            selectedDate.format(DateTimeFormatter.ofPattern("M月d日（E）")),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        )
-        if (selectedRecords.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(12.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Text(
-                        "この日の収支はありません\n収支を追加ボタンから登録できます",
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
-                    )
+            else -> LedgerMonthPager(selectedMonth, selectedDate, changeMonth, modifier) { month, date, active ->
+                val records = state.records[ledger]
+                val monthly = remember(records, month) {
+                    records.filter { runCatching { YearMonth.from(LocalDate.parse(it.date)) }.getOrNull() == month }
                 }
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(start = 12.dp, top = 8.dp, end = 12.dp, bottom = 96.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(selectedRecords, key = { it.uuid }) { record ->
-                    GamblingRecordCard(record = record, onEdit = { onEdit(record) })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GamblingMonthCalendar(
-    month: YearMonth,
-    selectedDate: LocalDate,
-    records: List<GamblingRecordEntity>,
-    onDateClick: (LocalDate) -> Unit,
-) {
-    val totals = remember(records) { gamblingDailyTotals(records) }
-    val dates = remember(month) { calendarDates(month) }
-    val weekDays = listOf("日", "月", "火", "水", "木", "金", "土")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            weekDays.forEachIndexed { index, label ->
-                Text(
-                    label,
-                    textAlign = TextAlign.Center,
-                    color = when (index) {
-                        0 -> MaterialTheme.colorScheme.error
-                        6 -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                val totals = remember(monthly) { gamblingDailyTotals(monthly) }
+                val selected = remember(monthly, date) { monthly.filter { it.date == date.toString() } }
+                LedgerMonthPage(
+                    month = month,
+                    selectedDate = date,
+                    ledger = when (ledger) {
+                        RecordLedger.GAMBLING -> CalendarLedger.GAMBLING
+                        RecordLedger.FX -> CalendarLedger.FX
                     },
-                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
-                )
-            }
-        }
-        dates.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                week.forEach { date ->
-                    if (date == null) {
-                        Spacer(Modifier.weight(1f).height(64.dp))
-                    } else {
-                        val isSelected = date == selectedDate
-                        val dayTotals = totals[date]
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 64.dp)
-                                .padding(1.dp)
-                                .then(
-                                    if (isSelected) {
-                                        Modifier.background(
-                                            MaterialTheme.colorScheme.primaryContainer,
-                                            RoundedCornerShape(8.dp),
-                                        )
-                                    } else {
-                                        Modifier
-                                    },
-                                )
-                                .clickable { onDateClick(date) }
-                                .padding(horizontal = 3.dp, vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                date.dayOfMonth.toString(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    },
-                            )
-                            dayTotals?.stake?.takeIf { it > 0 }?.let {
-                                GamblingCalendarAmount("-¥%,d".format(it), MaterialTheme.colorScheme.error)
-                            }
-                            dayTotals?.payout?.takeIf { it > 0 }?.let {
-                                GamblingCalendarAmount("+¥%,d".format(it), MaterialTheme.colorScheme.primary)
-                            }
-                        }
+                    totals = totals,
+                    onDateClick = { selectedDateText = it.toString() },
+                    isActive = active,
+                    onScrollStateChange = { scrolling = it },
+                ) {
+                    items(selected, key = { it.uuid }) { record ->
+                        GamblingRecordCard(record = record, onEdit = { editingRecord = record })
                     }
                 }
             }
@@ -460,92 +196,29 @@ private fun GamblingMonthCalendar(
     }
 }
 
-private data class GamblingDayTotals(val stake: Long = 0, val payout: Long = 0)
-
-private fun gamblingDailyTotals(records: List<GamblingRecordEntity>): Map<LocalDate, GamblingDayTotals> =
+private fun gamblingDailyTotals(records: List<GamblingRecordEntity>): Map<LocalDate, DayTotals> =
     records
         .mapNotNull { record -> runCatching { LocalDate.parse(record.date) to record }.getOrNull() }
         .groupBy({ it.first }, { it.second })
         .mapValues { (_, recordsForDay) ->
-            GamblingDayTotals(
-                stake = recordsForDay.sumOf { it.stakeAmount },
-                payout = recordsForDay.sumOf { it.payoutAmount },
+            DayTotals(
+                expense = recordsForDay.sumOf { it.stakeAmount },
+                income = recordsForDay.sumOf { it.payoutAmount },
             )
         }
-
-@Composable
-private fun GamblingCalendarAmount(text: String, color: Color) {
-    val textMeasurer = rememberTextMeasurer()
-    val baseStyle = MaterialTheme.typography.labelSmall
-
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val availableWidth = constraints.maxWidth
-        val fittedFontSize = remember(text, availableWidth, baseStyle) {
-            val preferredSize = baseStyle.fontSize.value
-            val measuredWidth =
-                textMeasurer.measure(
-                    text = text,
-                    style = baseStyle,
-                    maxLines = 1,
-                    softWrap = false,
-                ).size.width
-
-            if (availableWidth <= 0 || measuredWidth <= availableWidth) {
-                baseStyle.fontSize
-            } else {
-                (preferredSize * availableWidth / measuredWidth * 0.98f).sp
-            }
-        }
-
-        Text(
-            text = text,
-            color = color,
-            style = baseStyle.copy(fontSize = fittedFontSize),
-            maxLines = 1,
-            softWrap = false,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun GamblingMonthlyBalance(records: List<GamblingRecordEntity>) {
-    val totals = remember(records) { calculateLedgerTotals(records) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
-    ) {
-        GamblingBalanceItem("投資", formatYen(totals.totalStake), MaterialTheme.colorScheme.error)
-        GamblingBalanceItem("回収", formatYen(totals.totalPayout), MaterialTheme.colorScheme.primary)
-        GamblingBalanceItem("収支", signedYen(totals.balance), balanceColor(totals.balance))
-    }
-}
-
-@Composable
-private fun GamblingBalanceItem(label: String, amount: String, color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(amount, color = color, fontWeight = FontWeight.Bold)
-    }
-}
 
 private enum class GamblingSummaryMode(val label: String) {
     MONTH("月別"),
     ALL("全期間"),
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GamblingSummaryPage(
     ledger: RecordLedger,
     ledgers: LedgerRecords,
     selectedMonth: YearMonth,
     onMonthChange: (YearMonth) -> Unit,
-    onBack: () -> Unit,
+    modifier: Modifier,
 ) {
     var modeName by rememberSaveable { mutableStateOf(GamblingSummaryMode.MONTH.name) }
     val mode = GamblingSummaryMode.valueOf(modeName)
@@ -555,76 +228,58 @@ private fun GamblingSummaryPage(
     }
     val monthFormat = remember { DateTimeFormatter.ofPattern("yyyy年M月") }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            Column {
-                TopAppBar(
-                    title = { Text("${ledger.label}収支の集計", fontWeight = FontWeight.Bold) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "収支一覧に戻る")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-        },
-    ) { padding ->
-        Box(
-            Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background),
-            contentAlignment = Alignment.TopCenter,
+    Box(
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().widthIn(max = 760.dp),
-                contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                item {
-                    TabRow(selectedTabIndex = mode.ordinal) {
-                        GamblingSummaryMode.entries.forEach { item ->
-                            Tab(
-                                selected = mode == item,
-                                onClick = { modeName = item.name },
-                                text = { Text(item.label) },
-                            )
-                        }
-                    }
-                }
-                if (month != null) {
-                    item { MonthSelector(selectedMonth = month, onMonthChange = onMonthChange) }
-                }
-                item {
-                    GamblingSummaryTotalsCard(
-                        title = if (month == null) "これまでの合計" else "${month.format(monthFormat)}の合計",
-                        totals = summary.totals,
-                        count = summary.count,
-                    )
-                }
-                item {
-                    GamblingBreakdownHeader(
-                        when {
-                            month == null -> "月別"
-                            ledger == RecordLedger.FX -> "取引日別"
-                            else -> "種目別"
-                        },
-                    )
-                }
-                if (summary.rows.isEmpty()) {
-                    item { GamblingSummaryEmpty("集計対象となる記録はありません") }
-                } else {
-                    items(summary.rows, key = { it.key }) { row ->
-                        GamblingBreakdownCard(
-                            title = when {
-                                month == null -> YearMonth.parse(row.key).format(monthFormat)
-                                ledger == RecordLedger.FX -> formatDate(row.key)
-                                else -> row.key
-                            },
-                            subtitle = "${row.count}件",
-                            totals = row.totals,
+            item {
+                TabRow(selectedTabIndex = mode.ordinal) {
+                    GamblingSummaryMode.entries.forEach { item ->
+                        Tab(
+                            selected = mode == item,
+                            onClick = { modeName = item.name },
+                            text = { Text(item.label) },
                         )
                     }
+                }
+            }
+            if (month != null) {
+                item { MonthSelector(selectedMonth = month, onMonthChange = onMonthChange) }
+            }
+            item {
+                GamblingSummaryTotalsCard(
+                    title = if (month == null) "これまでの合計" else "${month.format(monthFormat)}の合計",
+                    totals = summary.totals,
+                    count = summary.count,
+                )
+            }
+            item {
+                GamblingBreakdownHeader(
+                    when {
+                        month == null -> "月別"
+                        ledger == RecordLedger.FX -> "取引日別"
+                        else -> "種目別"
+                    },
+                )
+            }
+            if (summary.rows.isEmpty()) {
+                item { GamblingSummaryEmpty("集計対象となる記録はありません") }
+            } else {
+                items(summary.rows, key = { it.key }) { row ->
+                    GamblingBreakdownCard(
+                        title = when {
+                            month == null -> YearMonth.parse(row.key).format(monthFormat)
+                            ledger == RecordLedger.FX -> formatDate(row.key)
+                            else -> row.key
+                        },
+                        subtitle = "${row.count}件",
+                        totals = row.totals,
+                    )
                 }
             }
         }
@@ -699,69 +354,6 @@ private fun GamblingBreakdownCard(title: String, subtitle: String, totals: Ledge
                 fontWeight = FontWeight.Bold,
                 color = balanceColor(totals.balance),
             )
-        }
-    }
-}
-
-@Composable
-private fun MonthSelector(
-    selectedMonth: YearMonth,
-    onMonthChange: (YearMonth) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = { onMonthChange(selectedMonth.minusMonths(1)) }) {
-            Icon(Icons.Outlined.ChevronLeft, "前月")
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.CalendarMonth, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                selectedMonth.format(DateTimeFormatter.ofPattern("yyyy年M月")),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        IconButton(onClick = { onMonthChange(selectedMonth.plusMonths(1)) }) {
-            Icon(Icons.Outlined.ChevronRight, "翌月")
-        }
-    }
-}
-
-@Composable
-private fun GamblingTotalsCard(
-    stake: Long,
-    payout: Long,
-    balance: Long,
-    count: Int,
-) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("月間サマリー", fontWeight = FontWeight.Bold)
-                Text("${count}件", color = MaterialTheme.colorScheme.onPrimaryContainer)
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                TotalMetric("投資", formatYen(stake), MaterialTheme.colorScheme.error, Modifier.weight(1f))
-                TotalMetric("回収", formatYen(payout), MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                TotalMetric("収支", signedYen(balance), balanceColor(balance), Modifier.weight(1f))
-            }
         }
     }
 }

@@ -1,7 +1,6 @@
 package jp.local.kakeibo
 
 import android.app.Application
-import android.app.Activity
 import android.app.DatePickerDialog
 import android.os.Bundle
 import android.util.Log
@@ -16,15 +15,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,53 +31,35 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.BarChart
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
-import androidx.compose.material.icons.outlined.EventRepeat
-import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.ShowChart
-import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -95,9 +72,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
@@ -107,21 +82,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.core.view.WindowCompat
 import jp.local.kakeibo.category.orderedByExpenseFrequency
 import jp.local.kakeibo.category.forTransactionType
 import jp.local.kakeibo.category.categoryIcon
@@ -129,7 +99,6 @@ import jp.local.kakeibo.data.CategoryEntity
 import jp.local.kakeibo.data.ExpenseEntity
 import jp.local.kakeibo.data.TransactionType
 import jp.local.kakeibo.data.syncFailureMessage
-import jp.local.kakeibo.expense.calendarDates
 import jp.local.kakeibo.expense.coerceDay
 import jp.local.kakeibo.expense.dailyTotals
 import jp.local.kakeibo.expense.monthlyExpenses
@@ -137,21 +106,25 @@ import jp.local.kakeibo.fixedcost.FixedCost
 import jp.local.kakeibo.fixedcost.FixedCostReminder
 import jp.local.kakeibo.fixedcost.FixedCostScreen
 import jp.local.kakeibo.fixedcost.PaymentCandidate
+import jp.local.kakeibo.navigation.HouseholdActions
 import jp.local.kakeibo.navigation.KakeiboApp
+import jp.local.kakeibo.navigation.CalendarLedger
+import jp.local.kakeibo.navigation.LedgerMonthPage
+import jp.local.kakeibo.navigation.LedgerMonthPager
+import jp.local.kakeibo.navigation.LedgerPage
+import jp.local.kakeibo.navigation.LedgerScaffold
+import jp.local.kakeibo.navigation.LedgerStatusBar
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
-
-private const val MONTH_PAGER_PAGE_COUNT = 2_401
-private const val MONTH_PAGER_INITIAL_PAGE = MONTH_PAGER_PAGE_COUNT / 2
 
 data class UiState(
     val expenses: List<ExpenseEntity> = emptyList(),
@@ -160,7 +133,6 @@ data class UiState(
     val deletedCategories: List<CategoryEntity> = emptyList(),
     val fixedCosts: List<FixedCost> = emptyList(),
     val syncing: Boolean = false,
-    val message: String? = null,
 )
 
 class MainViewModel(
@@ -170,7 +142,9 @@ class MainViewModel(
     private val fixedCosts = kakeiboApp.fixedCosts
     private val repository = kakeiboApp.repository
     private val gamblingRepository = kakeiboApp.gamblingRepository
-    private val syncStatus = MutableStateFlow(false to null as String?)
+    private val syncing = MutableStateFlow(false)
+    private val syncResults = Channel<String>(Channel.CONFLATED)
+    val syncMessages = syncResults.receiveAsFlow()
 
     val state =
         combine(
@@ -189,9 +163,9 @@ class MainViewModel(
                     deletedCategories = deletedCategories,
                 )
             },
-            syncStatus,
+            syncing,
         ) { state, status ->
-            state.copy(syncing = status.first, message = status.second)
+            state.copy(syncing = status)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
     internal suspend fun saveFixedCost(cost: FixedCost) = fixedCosts.save(cost)
@@ -228,17 +202,20 @@ class MainViewModel(
 
     fun sync() =
         launch {
-            syncStatus.value = true to null
-            syncStatus.value =
+            if (!syncing.compareAndSet(false, true)) return@launch
+            val message =
                 try {
                     repository.sync()
                     gamblingRepository.sync()
-                    false to "同期しました"
+                    "同期しました"
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     Log.e("KakeiboSync", "同期に失敗しました: ${BuildConfig.API_BASE_URL}", error)
-                    false to syncFailureMessage(error)
+                    syncFailureMessage(error)
+                } finally {
+                    syncing.value = false
                 }
+            syncResults.send(message)
         }
 
     private fun launch(block: suspend () -> Unit) = viewModelScope.launch { block() }
@@ -283,7 +260,6 @@ fun KakeiboTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = colors, content = content)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun KakeiboScreen(
     viewModel: MainViewModel = viewModel(),
@@ -300,10 +276,7 @@ fun KakeiboScreen(
         currentMonth = YearMonth.now()
         deferred = emptySet()
     }
-    var summaryOpen by rememberSaveable { mutableStateOf(false) }
-    var categoryAnalysisOpen by rememberSaveable { mutableStateOf(false) }
-    var graphOpen by rememberSaveable { mutableStateOf(false) }
-    var trashOpen by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(LedgerPage.CALENDAR) }
     var initialExpenseDate by remember { mutableStateOf(LocalDate.now()) }
     var selectedMonthText by rememberSaveable { mutableStateOf(YearMonth.now().toString()) }
     var selectedDateText by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
@@ -311,20 +284,9 @@ fun KakeiboScreen(
     var expenseListScrolling by remember { mutableStateOf(false) }
     val selectedMonth = YearMonth.parse(selectedMonthText)
     val selectedDate = LocalDate.parse(selectedDateText)
-    val snackbar = remember { SnackbarHostState() }
-    val drawerState = androidx.compose.material3.rememberDrawerState(DrawerValue.Closed)
-    val scope = rememberCoroutineScope()
-    val view = LocalView.current
-    val closeReportPage = {
-        if (categoryAnalysisOpen) {
-            categoryAnalysisOpen = false
-        } else {
-            val reportDate = LocalDate.parse(reportAnchorDateText)
-            val reportMonth = YearMonth.from(reportDate)
-            selectedMonthText = reportMonth.toString()
-            selectedDateText = reportMonth.coerceDay(reportDate.dayOfMonth).toString()
-            summaryOpen = false
-        }
+    val changeMonth: (YearMonth) -> Unit = { month ->
+        selectedMonthText = month.toString()
+        selectedDateText = month.coerceDay(selectedDate.dayOfMonth).toString()
     }
 
     val fullscreen = expenseEditorOpen || editingExpense != null || categoryEditorOpen || fixedCostsOpen
@@ -333,21 +295,7 @@ fun KakeiboScreen(
         onDispose { onFullscreenChange(false) }
     }
 
-    LaunchedEffect(summaryOpen, fixedCostsOpen, view) {
-        val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
-        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !summaryOpen && !fixedCostsOpen
-    }
-
-    LaunchedEffect(state.message) {
-        state.message?.let {
-            snackbar.showSnackbar(
-                message = it,
-                duration = SnackbarDuration.Long,
-            )
-        }
-    }
-
-    BackHandler(enabled = summaryOpen, onBack = closeReportPage)
+    LedgerStatusBar(page, fullscreen)
 
     if (fixedCostsOpen) {
         FixedCostScreen(
@@ -365,8 +313,7 @@ fun KakeiboScreen(
             },
             onTrash = {
                 fixedCostsOpen = false
-                graphOpen = false
-                trashOpen = true
+                page = LedgerPage.TRASH
             },
             onClose = { fixedCostsOpen = false },
         )
@@ -409,243 +356,88 @@ fun KakeiboScreen(
         return
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        drawerContent = {
-            ModalDrawerSheet(
-                drawerContainerColor = MaterialTheme.colorScheme.surface,
-            ) {
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 24.dp),
-                )
-                NavigationDrawerItem(
-                    label = { Text("カレンダー") },
-                    selected = !summaryOpen && !graphOpen && !trashOpen,
-                    icon = { Icon(Icons.Outlined.CalendarMonth, null) },
-                    onClick = {
-                        summaryOpen = false
-                        graphOpen = false
-                        trashOpen = false
-                        scope.launch { drawerState.close() }
-                    },
-                )
-                NavigationDrawerItem(
-                    label = { Text("固定費") },
-                    selected = false,
-                    icon = { Icon(Icons.Outlined.EventRepeat, null) },
-                    onClick = {
-                        scope.launch {
-                            drawerState.close()
-                            fixedCostsOpen = true
-                        }
-                    },
-                )
-                NavigationDrawerItem(
-                    label = { Text("グラフ") },
-                    selected = graphOpen,
-                    icon = { Icon(Icons.Outlined.ShowChart, null) },
-                    onClick = {
-                        graphOpen = true
-                        summaryOpen = false
-                        trashOpen = false
-                        scope.launch { drawerState.close() }
-                    },
-                )
-                NavigationDrawerItem(
-                    label = { Text("カテゴリ") },
-                    selected = false,
-                    icon = { Icon(Icons.Outlined.Settings, null) },
-                    onClick = {
-                        categoryEditorOpen = true
-                        scope.launch { drawerState.close() }
-                    },
-                )
-                NavigationDrawerItem(
-                    label = { Text("ゴミ箱") },
-                    selected = trashOpen,
-                    icon = { Icon(Icons.Outlined.Delete, null) },
-                    onClick = {
-                        trashOpen = true
-                        summaryOpen = false
-                        graphOpen = false
-                        scope.launch { drawerState.close() }
-                    },
-                )
-                NavigationDrawerItem(
-                    label = { Text(if (state.syncing) "同期中…" else "同期") },
-                    selected = false,
-                    icon = { Icon(Icons.Outlined.Sync, null) },
-                    onClick = {
-                        if (!state.syncing) {
-                            viewModel.sync()
-                            scope.launch { drawerState.close() }
-                        }
-                    },
-                )
+    LedgerScaffold(
+        title = stringResource(R.string.app_name),
+        page = page,
+        onNavigate = { destination ->
+            if (destination == LedgerPage.REPORT && page != LedgerPage.CATEGORY_ANALYSIS) {
+                reportAnchorDateText = selectedDateText
+            } else if (page == LedgerPage.REPORT && destination == LedgerPage.CALENDAR) {
+                selectedMonthText = YearMonth.from(LocalDate.parse(reportAnchorDateText)).toString()
+                selectedDateText = reportAnchorDateText
             }
+            page = destination
         },
-    ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                Column {
-                    TopAppBar(
-                        title = {
-                            when {
-                                trashOpen -> Text("ゴミ箱", fontWeight = FontWeight.Bold)
-                                summaryOpen && categoryAnalysisOpen -> Text("カテゴリ分析", fontWeight = FontWeight.Bold)
-                                summaryOpen -> Text("レポート", fontWeight = FontWeight.Bold)
-                                graphOpen -> Text("グラフ", fontWeight = FontWeight.Bold)
-                            }
-                        },
-                        navigationIcon = {
-                            if (summaryOpen) {
-                                IconButton(onClick = closeReportPage) {
-                                    Icon(
-                                        Icons.AutoMirrored.Outlined.ArrowBack,
-                                        if (categoryAnalysisOpen) "レポートに戻る" else "カレンダーに戻る",
-                                    )
-                                }
-                            } else {
-                                IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                    Icon(Icons.Outlined.Menu, "メニューを開く")
-                                }
-                            }
-                        },
-                        actions = {
-                            if (summaryOpen && !categoryAnalysisOpen) {
-                                TextButton(
-                                    onClick = { categoryAnalysisOpen = true },
-                                    colors = ButtonDefaults.textButtonColors(
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ),
-                                ) {
-                                    Text("カテゴリ分析")
-                                }
-                            } else if (!summaryOpen && !graphOpen && !trashOpen) {
-                                IconButton(
-                                    onClick = {
-                                        reportAnchorDateText = selectedDate.toString()
-                                        categoryAnalysisOpen = false
-                                        summaryOpen = true
-                                        graphOpen = false
-                                        trashOpen = false
-                                    },
-                                ) {
-                                    Icon(Icons.Outlined.BarChart, "レポートを開く")
-                                }
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor =
-                                if (summaryOpen) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.surface
-                                },
-                            titleContentColor =
-                                if (summaryOpen) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            navigationIconContentColor =
-                                if (summaryOpen) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            actionIconContentColor =
-                                if (summaryOpen) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                        ),
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-            },
-            floatingActionButton = {
-                if (!summaryOpen && !graphOpen && !trashOpen) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
-                            initialExpenseDate = selectedDate
-                            expenseEditorOpen = true
-                        },
-                        icon = {
-                            Icon(
-                                Icons.Outlined.Add,
-                                if (expenseListScrolling) "収支を追加" else null,
-                            )
-                        },
-                        text = { Text("収支を追加") },
-                        expanded = !expenseListScrolling,
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-            },
-            snackbarHost = {
-                if (!summaryOpen && !graphOpen && !trashOpen && snackbar.currentSnackbarData == null) {
-                    FixedCostReminder(
-                        state = state,
-                        onRecord = viewModel::recordPayment,
-                        currentMonth = currentMonth,
-                        deferred = deferred,
-                        onLater = { deferred = deferred + it },
-                        onManage = { fixedCostsOpen = true },
-                        onTrash = { trashOpen = true },
-                    )
-                }
-                SnackbarHost(snackbar)
-            },
-        ) { padding ->
-            if (trashOpen) {
-                TrashScreen(
-                    state = state,
-                    modifier = Modifier.padding(padding),
-                    onRestoreExpense = viewModel::restoreExpense,
-                    onRestoreCategory = viewModel::restoreCategory,
-                )
-            } else if (summaryOpen) {
-                SummaryScreen(
-                    expenses = state.expenses,
-                    categories = state.categories,
-                    initialAnchorDate = LocalDate.parse(reportAnchorDateText),
-                    onAnchorDateChange = { reportAnchorDateText = it.toString() },
-                    modifier = Modifier.padding(padding),
-                    categoryAnalysisOpen = categoryAnalysisOpen,
-                )
-            } else if (graphOpen) {
-                MonthlyGraphScreen(
-                    expenses = state.expenses,
-                    categories = state.categories,
-                    modifier = Modifier.padding(padding),
-                )
-            } else {
-                ExpenseList(
-                    state = state,
-                    selectedMonth = selectedMonth,
-                    modifier = Modifier.padding(padding),
-                    onMonthChange = { month ->
-                        selectedMonthText = month.toString()
-                        selectedDateText = month.coerceDay(selectedDate.dayOfMonth).toString()
-                    },
-                    onEdit = { editingExpense = it },
-                    selectedDate = selectedDate,
-                    onDateClick = { date ->
-                        selectedDateText = date.toString()
-                    },
+        month = selectedMonth,
+        onMonthChange = changeMonth,
+        syncing = state.syncing,
+        syncMessages = viewModel.syncMessages,
+        onSync = viewModel::sync,
+        onAdd = {
+            initialExpenseDate = selectedDate
+            expenseEditorOpen = true
+        },
+        scrolling = expenseListScrolling,
+        household = HouseholdActions(
+            openFixedCosts = { fixedCostsOpen = true },
+            openCategories = { categoryEditorOpen = true },
+        ),
+        reminder = {
+            FixedCostReminder(
+                state = state,
+                onRecord = viewModel::recordPayment,
+                currentMonth = currentMonth,
+                deferred = deferred,
+                onLater = { deferred = deferred + it },
+                onManage = { fixedCostsOpen = true },
+                onTrash = { page = LedgerPage.TRASH },
+            )
+        },
+    ) { modifier ->
+        when (page) {
+            LedgerPage.TRASH -> TrashScreen(
+                state = state,
+                modifier = modifier,
+                onRestoreExpense = viewModel::restoreExpense,
+                onRestoreCategory = viewModel::restoreCategory,
+            )
+            LedgerPage.REPORT, LedgerPage.SUMMARY, LedgerPage.CATEGORY_ANALYSIS -> SummaryScreen(
+                expenses = state.expenses,
+                categories = state.categories,
+                initialAnchorDate = LocalDate.parse(reportAnchorDateText),
+                onAnchorDateChange = { reportAnchorDateText = it.toString() },
+                modifier = modifier,
+                categoryAnalysisOpen = page == LedgerPage.CATEGORY_ANALYSIS,
+            )
+            LedgerPage.GRAPH -> MonthlyGraphScreen(
+                expenses = state.expenses,
+                categories = state.categories,
+                modifier = modifier,
+            )
+            LedgerPage.CALENDAR -> LedgerMonthPager(selectedMonth, selectedDate, changeMonth, modifier) { month, date, active ->
+                val expenses = remember(state.expenses, month) { state.expenses.monthlyExpenses(month) }
+                val totals = remember(expenses) { dailyTotals(expenses) }
+                val selected = remember(expenses, date) { expenses.filter { it.date == date.toString() } }
+                LedgerMonthPage(
+                    month = month,
+                    selectedDate = date,
+                    ledger = CalendarLedger.HOUSEHOLD,
+                    totals = totals,
+                    onDateClick = { selectedDateText = it.toString() },
+                    isActive = active,
                     onScrollStateChange = { expenseListScrolling = it },
-                )
+                ) {
+                    items(selected, key = { it.uuid }) { expense ->
+                        ExpenseRow(
+                            expense = expense,
+                            categories = state.categories,
+                            onEdit = { editingExpense = expense },
+                        )
+                    }
+                }
             }
         }
     }
-
 }
 
 @Composable
@@ -725,315 +517,6 @@ private fun TrashScreen(
 }
 
 @Composable
-private fun ExpenseList(
-    state: UiState,
-    selectedMonth: YearMonth,
-    selectedDate: LocalDate,
-    modifier: Modifier = Modifier,
-    onMonthChange: (YearMonth) -> Unit,
-    onDateClick: (LocalDate) -> Unit,
-    onEdit: (ExpenseEntity) -> Unit,
-    onScrollStateChange: (Boolean) -> Unit,
-) {
-    val pagerAnchorMonth = remember { selectedMonth }
-    val pagerState =
-        rememberPagerState(
-            initialPage = MONTH_PAGER_INITIAL_PAGE,
-            pageCount = { MONTH_PAGER_PAGE_COUNT },
-        )
-
-    LaunchedEffect(pagerState, pagerAnchorMonth) {
-        snapshotFlow { pagerState.settledPage }
-            .distinctUntilChanged()
-            .collect { page ->
-                val pageMonth =
-                    pagerAnchorMonth.plusMonths((page - MONTH_PAGER_INITIAL_PAGE).toLong())
-                onMonthChange(pageMonth)
-            }
-    }
-    LaunchedEffect(selectedMonth, pagerAnchorMonth) {
-        val monthOffset = ChronoUnit.MONTHS.between(pagerAnchorMonth, selectedMonth)
-        val targetPage = MONTH_PAGER_INITIAL_PAGE.toLong() + monthOffset
-        if (
-            targetPage in 0 until MONTH_PAGER_PAGE_COUNT.toLong() &&
-            pagerState.currentPage != targetPage.toInt()
-        ) {
-            pagerState.animateScrollToPage(targetPage.toInt())
-        }
-    }
-
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-            ExpenseToolbar(
-                selectedMonth = selectedMonth,
-                onMonthChange = onMonthChange,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
-        HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxSize(),
-            key = { it },
-        ) { page ->
-            val pageMonth =
-                pagerAnchorMonth.plusMonths((page - MONTH_PAGER_INITIAL_PAGE).toLong())
-            ExpenseMonthPage(
-                state = state,
-                month = pageMonth,
-                selectedDate = pageMonth.coerceDay(selectedDate.dayOfMonth),
-                onDateClick = onDateClick,
-                onEdit = onEdit,
-                isActive = page == pagerState.settledPage,
-                onScrollStateChange = onScrollStateChange,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ExpenseMonthPage(
-    state: UiState,
-    month: YearMonth,
-    selectedDate: LocalDate,
-    onDateClick: (LocalDate) -> Unit,
-    onEdit: (ExpenseEntity) -> Unit,
-    isActive: Boolean,
-    onScrollStateChange: (Boolean) -> Unit,
-) {
-    val visibleExpenses = state.expenses.monthlyExpenses(month)
-    val selectedExpenses = visibleExpenses.filter { it.date == selectedDate.toString() }
-    val listState = rememberLazyListState()
-
-    LaunchedEffect(listState, isActive, selectedExpenses.isEmpty()) {
-        if (!isActive) return@LaunchedEffect
-        if (selectedExpenses.isEmpty()) {
-            onScrollStateChange(false)
-            return@LaunchedEffect
-        }
-        snapshotFlow { listState.isScrollInProgress }
-            .distinctUntilChanged()
-            .collect(onScrollStateChange)
-    }
-
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        ) {
-            MonthCalendar(
-                month = month,
-                selectedDate = selectedDate,
-                expenses = visibleExpenses,
-                onDateClick = onDateClick,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            MonthlyBalance(visibleExpenses)
-        }
-        Text(
-            selectedDate.format(DateTimeFormatter.ofPattern("M月d日（E）")),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.secondaryContainer)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        )
-        if (selectedExpenses.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth().weight(1f).padding(12.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    Text(
-                        "この日の収支はありません\n収支を追加ボタンから登録できます",
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(24.dp),
-                    )
-                }
-            }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f),
-                contentPadding =
-                    PaddingValues(
-                        start = 12.dp,
-                        top = 8.dp,
-                        end = 12.dp,
-                        bottom = 96.dp,
-                    ),
-            ) {
-                items(selectedExpenses, key = { it.uuid }) { expense ->
-                    ExpenseRow(
-                        expense = expense,
-                        categories = state.categories,
-                        onEdit = { onEdit(expense) },
-                    )
-                }
-            }
-        }
-        if (state.syncing) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun MonthCalendar(
-    month: YearMonth,
-    selectedDate: LocalDate,
-    expenses: List<ExpenseEntity>,
-    onDateClick: (LocalDate) -> Unit,
-) {
-    val totals = remember(expenses) { dailyTotals(expenses) }
-    val dates = remember(month) { calendarDates(month) }
-    val weekDays = listOf("日", "月", "火", "水", "木", "金", "土")
-    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        Row(Modifier.fillMaxWidth()) {
-            weekDays.forEachIndexed { index, label ->
-                Text(
-                    label,
-                    textAlign = TextAlign.Center,
-                    color = when (index) { 0 -> expenseColor(); 6 -> MaterialTheme.colorScheme.primary; else -> MaterialTheme.colorScheme.onSurfaceVariant },
-                    modifier = Modifier.weight(1f).padding(vertical = 6.dp),
-                )
-            }
-        }
-        dates.chunked(7).forEach { week ->
-            Row(Modifier.fillMaxWidth()) {
-                week.forEach { date ->
-                    if (date == null) {
-                        Spacer(Modifier.weight(1f).height(64.dp))
-                    } else {
-                        val dayTotal = totals[date]
-                        val selected = date == selectedDate
-                        Column(
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 64.dp)
-                                .padding(1.dp)
-                                .then(
-                                    if (selected) Modifier.background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
-                                    else Modifier,
-                                )
-                                .clickable { onDateClick(date) }
-                                .padding(horizontal = 3.dp, vertical = 2.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(date.dayOfMonth.toString(), style = MaterialTheme.typography.bodyMedium, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
-                            dayTotal?.expense?.takeIf { it > 0 }?.let {
-                                CalendarAmountText("-¥%,d".format(it), expenseColor())
-                            }
-                            dayTotal?.income?.takeIf { it > 0 }?.let {
-                                CalendarAmountText("+¥%,d".format(it), incomeColor())
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CalendarAmountText(
-    text: String,
-    color: Color,
-) {
-    val textMeasurer = rememberTextMeasurer()
-    val baseStyle = MaterialTheme.typography.labelSmall
-
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val availableWidth = constraints.maxWidth
-        val fittedFontSize = remember(text, availableWidth, baseStyle) {
-            val preferredSize = baseStyle.fontSize.value
-            val measuredWidth =
-                textMeasurer.measure(
-                    text = text,
-                    style = baseStyle,
-                    maxLines = 1,
-                    softWrap = false,
-                ).size.width
-
-            if (availableWidth <= 0 || measuredWidth <= availableWidth) {
-                baseStyle.fontSize
-            } else {
-                (preferredSize * availableWidth / measuredWidth * 0.98f).sp
-            }
-        }
-
-        Text(
-            text = text,
-            color = color,
-            style = baseStyle.copy(fontSize = fittedFontSize),
-            maxLines = 1,
-            softWrap = false,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun MonthlyBalance(expenses: List<ExpenseEntity>) {
-    val expense = expenses.filter { it.type != TransactionType.INCOME }.sumOf { it.amount }
-    val income = expenses.filter { it.type == TransactionType.INCOME }.sumOf { it.amount }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.secondaryContainer)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.SpaceAround,
-    ) {
-        BalanceItem("収入", income, incomeColor())
-        BalanceItem("支出", expense, expenseColor())
-        BalanceItem("収支", income - expense, if (income >= expense) incomeColor() else expenseColor())
-    }
-}
-
-@Composable
-private fun BalanceItem(label: String, amount: Long, color: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("¥%,d".format(amount), color = color, fontWeight = FontWeight.Bold)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ExpenseToolbar(
-    selectedMonth: YearMonth,
-    onMonthChange: (YearMonth) -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = { onMonthChange(selectedMonth.minusMonths(1)) }) {
-            Icon(Icons.Outlined.ChevronLeft, "前月")
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Outlined.CalendarMonth, null)
-            Spacer(Modifier.width(8.dp))
-            Text(
-                selectedMonth.format(DateTimeFormatter.ofPattern("yyyy年M月")),
-                fontWeight = FontWeight.Bold,
-            )
-        }
-        IconButton(onClick = { onMonthChange(selectedMonth.plusMonths(1)) }) {
-            Icon(Icons.Outlined.ChevronRight, "翌月")
-        }
-    }
-}
-
-@Composable
 private fun ExpenseRow(
     expense: ExpenseEntity,
     categories: List<CategoryEntity>,
@@ -1049,7 +532,6 @@ private fun ExpenseRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(bottom = 8.dp)
                 .clickable(
                     onClickLabel = "${categoryName}を編集",
                     onClick = onEdit,

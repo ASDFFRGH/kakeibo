@@ -9,10 +9,12 @@ import jp.local.kakeibo.KakeiboApplication
 import jp.local.kakeibo.data.GamblingRecordEntity
 import jp.local.kakeibo.data.syncFailureMessage
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -21,26 +23,26 @@ data class GamblingUiState(
     val records: LedgerRecords = LedgerRecords(),
     val deletedRecords: LedgerRecords = LedgerRecords(),
     val syncing: Boolean = false,
-    val message: String? = null,
 )
 
 class GamblingViewModel(
     app: Application,
 ) : AndroidViewModel(app) {
     private val repository = (app as KakeiboApplication).gamblingRepository
-    private val syncStatus = MutableStateFlow(false to null as String?)
+    private val syncing = MutableStateFlow(false)
+    private val syncResults = Channel<String>(Channel.CONFLATED)
+    val syncMessages = syncResults.receiveAsFlow()
 
     val state =
         combine(
             repository.records.map(::LedgerRecords),
             repository.deletedRecords.map(::LedgerRecords),
-            syncStatus,
+            syncing,
         ) { records, deleted, status ->
             GamblingUiState(
                 records = records,
                 deletedRecords = deleted,
-                syncing = status.first,
-                message = status.second,
+                syncing = status,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GamblingUiState())
 
@@ -61,15 +63,18 @@ class GamblingViewModel(
 
     fun sync() =
         viewModelScope.launch {
-            syncStatus.value = true to null
-            syncStatus.value =
+            if (!syncing.compareAndSet(false, true)) return@launch
+            val message =
                 try {
                     repository.sync()
-                    false to "ギャンブルとFXの収支を同期しました"
+                    "ギャンブルとFXの収支を同期しました"
                 } catch (error: Exception) {
                     if (error is CancellationException) throw error
                     Log.e("GamblingSync", "同期に失敗しました: ${BuildConfig.API_BASE_URL}", error)
-                    false to syncFailureMessage(error)
+                    syncFailureMessage(error)
+                } finally {
+                    syncing.value = false
                 }
+            syncResults.send(message)
         }
 }

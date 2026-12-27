@@ -1,3 +1,5 @@
+import { monthEnd } from "./calendar-date.mjs";
+
 const parseDate = (value) => {
   const [year, month, day] = value.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, day));
@@ -22,3 +24,20 @@ export const shiftAnchor = (anchor, period, amount) => {
     return formatDate(new Date(Date.UTC(date.getUTCFullYear() + amount, 0, 1)));
   return formatDate(date);
 };
+
+export function periodBounds(anchor, period) {
+  if (period === "day") return { from: anchor, to: anchor };
+  if (period === "week") {
+    const offset = (parseDate(anchor).getUTCDay() + 6) % 7;
+    return {
+      from: shiftAnchor(anchor, "day", -offset),
+      to: shiftAnchor(anchor, "day", 6 - offset),
+    };
+  }
+  if (period === "month") {
+    const month = anchor.slice(0, 7);
+    return { from: `${month}-01`, to: monthEnd(month) };
+  }
+  const year = anchor.slice(0, 4);
+  return { from: `${year}-01-01`, to: `${year}-12-31` };
+}

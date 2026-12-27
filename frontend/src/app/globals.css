@@ -99,7 +99,7 @@ header > a {
   backdrop-filter: blur(12px);
 }
 .menu-button {
-  display: none;
+  display: grid;
   width: 42px;
   height: 42px;
   place-items: center;
@@ -108,68 +108,40 @@ header > a {
   background: transparent;
   color: #18201b;
 }
-.desktop-nav {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.desktop-nav a {
-  min-height: 40px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 12px;
-  border-radius: 8px;
-  color: #52615a;
-  font-size: 14px;
-  font-weight: 700;
-  text-decoration: none;
-}
-.desktop-nav a:hover {
-  background: #f0f4f2;
-  color: var(--primary);
-}
-.desktop-nav a.active {
-  background: var(--primary-soft);
-  color: var(--primary);
-}
-.desktop-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.app-topbar .report-link {
   margin-left: auto;
 }
-.desktop-actions > button:not(.primary) {
-  width: 40px;
-  height: 40px;
-  display: grid;
-  place-items: center;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: #52615a;
-}
-.desktop-actions > button:not(.primary):hover {
-  border-color: var(--border);
-  background: white;
-  color: var(--primary);
-}
-.nav-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  background: rgba(18, 25, 21, 0.42);
-}
 .app-drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
   width: min(360px, 88vw);
   height: 100%;
-  padding: 28px 18px;
-  background: white;
+  max-height: 100%;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: var(--surface);
   box-shadow: 14px 0 36px rgba(0, 0, 0, 0.16);
+  overscroll-behavior: contain;
 }
-.app-drawer h1 {
-  margin: 0 18px 32px;
-  font-size: 28px;
+.app-drawer::backdrop {
+  background: rgba(18, 25, 21, 0.42);
+}
+body:has(.app-drawer[open]) {
+  overflow: hidden;
+}
+.app-drawer nav {
+  min-height: 100%;
+  padding: 20px 14px;
+}
+.drawer-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 18px 18px;
+  font-size: 22px;
 }
 .app-drawer a,
 .app-drawer button {
@@ -190,6 +162,22 @@ header > a {
 .app-drawer button svg {
   width: 24px;
   height: 24px;
+}
+.app-drawer .drawer-title button {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.menu-button:hover,
+.app-drawer a:hover,
+.app-drawer button:enabled:hover {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+.app-drawer button:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 .app-drawer .active {
   background: #f8e8c8;
@@ -235,8 +223,14 @@ header > a {
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 0 0 14px 14px;
-  background: var(--surface);
+  background: #ecf8f0;
   box-shadow: 0 8px 24px rgba(31, 51, 41, 0.05);
+}
+.calendar-card[data-ledger="gambling"] {
+  background: #fff0dc;
+}
+.calendar-card[data-ledger="fx"] {
+  background: #e1efff;
 }
 .weekday-row,
 .calendar-grid {
@@ -261,9 +255,12 @@ header > a {
   grid-auto-rows: minmax(66px, 1fr);
 }
 .calendar-grid button {
+  padding-inline: 0;
   min-width: 0;
   margin: 4px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 26px;
   align-content: center;
   justify-items: center;
   gap: 5px;
@@ -273,11 +270,11 @@ header > a {
   color: #18201b;
 }
 .calendar-grid button:hover {
-  background: #eef5f1;
+  background: rgba(23, 107, 77, 0.08);
 }
-.calendar-grid button.selected {
-  box-shadow: inset 0 0 0 2px rgba(23, 107, 77, 0.22);
-  background: #dff1e8;
+.calendar-grid button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 2px var(--primary);
+  background: #cdebdd;
   font-weight: 800;
 }
 .calendar-grid button > span {
@@ -410,24 +407,6 @@ header > a {
   border-left: 1px solid #d5d8e5;
   background: rgba(255, 255, 255, 0.42);
   color: #8b3732;
-}
-.calendar-fab {
-  display: none;
-  position: fixed;
-  right: max(24px, calc((100vw - 980px) / 2 + 28px));
-  bottom: 28px;
-  min-height: 58px;
-  align-items: center;
-  gap: 10px;
-  padding: 0 24px;
-  border: 0;
-  border-radius: 18px;
-  background: #176b4d;
-  color: white;
-  box-shadow: 0 12px 25px rgba(23, 107, 77, 0.28);
-  font-size: 17px;
-  font-weight: 800;
-  z-index: 5;
 }
 .graph-page {
   max-width: 980px;
@@ -1607,19 +1586,15 @@ header > a {
   max-width: 1100px;
   padding-bottom: 90px;
 }
-.gambling-calendar-dashboard {
-  padding-top: 28px;
-}
 .gambling-selected-day .transaction-card-main span {
   min-width: 0;
 }
-.gambling-calendar-dashboard .calendar-grid button {
-  padding-inline: 0;
-}
 .gambling-calendar-day-totals {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1px;
   min-width: 0;
+  max-width: 100%;
 }
 .calendar-grid .gambling-calendar-day-totals small {
   font-size: 10px;
@@ -1631,6 +1606,7 @@ header > a {
 }
 .combined-summary-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: end;
   justify-content: space-between;
   gap: 24px;
@@ -1661,6 +1637,40 @@ header > a {
 .combined-year-label {
   width: 78px;
   text-align: center;
+}
+.combined-inclusion {
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 0;
+  border: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.combined-inclusion legend {
+  float: left;
+  margin-right: 24px;
+  padding: 0;
+  color: #46534b;
+  line-height: 44px;
+}
+.combined-inclusion > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+.combined-inclusion label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  cursor: pointer;
+}
+.combined-inclusion input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
 }
 .combined-total {
   display: grid;
@@ -1695,11 +1705,18 @@ header > a {
   margin-top: 18px;
 }
 .combined-ledgers article {
+  display: flex;
+  flex-direction: column;
   padding: 20px;
   border: 1px solid var(--border);
   border-radius: 14px;
   background: var(--surface);
   box-shadow: 0 8px 24px rgba(31, 51, 41, 0.05);
+}
+.combined-ledgers article > small {
+  display: block;
+  margin-top: 6px;
+  color: #52615a;
 }
 .combined-ledgers article > div {
   display: flex;
@@ -1721,7 +1738,8 @@ header > a {
 .combined-ledgers dl {
   display: grid;
   gap: 10px;
-  margin: 18px 0 0;
+  margin: auto 0 0;
+  padding-top: 18px;
 }
 .combined-ledgers dl div {
   display: flex;
@@ -1741,24 +1759,12 @@ header > a {
   align-items: center;
   gap: 7px;
 }
-.gambling-summary-link,
 .gambling-back-link {
   min-height: 44px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
   text-decoration: none;
-}
-.gambling-summary-link {
-  padding: 0 12px;
-  border-radius: 7px;
-  color: #52615a;
-  font-size: 14px;
-  font-weight: 750;
-}
-.gambling-summary-link:hover {
-  background: var(--primary-soft);
-  color: var(--primary);
 }
 .gambling-icon-button {
   width: 44px;
@@ -1778,9 +1784,6 @@ header > a {
 .gambling-icon-button:disabled {
   cursor: progress;
   opacity: 0.5;
-}
-.gambling-add-button {
-  min-height: 44px;
 }
 .gambling-heading {
   display: flex;
@@ -2169,24 +2172,6 @@ header > a {
   background: #fff0ef;
   color: var(--danger);
 }
-.gambling-fab {
-  display: none;
-  position: fixed;
-  right: 18px;
-  bottom: 20px;
-  z-index: 5;
-  min-height: 58px;
-  align-items: center;
-  gap: 9px;
-  padding: 0 22px;
-  border: 0;
-  border-radius: 18px;
-  background: var(--primary);
-  color: white;
-  box-shadow: 0 12px 25px rgba(23, 107, 77, 0.28);
-  font-size: 16px;
-  font-weight: 800;
-}
 .gambling-record-dialog {
   width: min(560px, 100%);
   max-height: calc(100dvh - 30px);
@@ -2321,14 +2306,6 @@ select:focus-visible {
   }
 }
 @media (max-width: 900px) {
-  .desktop-nav a {
-    padding: 0 9px;
-    font-size: 0;
-  }
-  .desktop-nav a svg {
-    width: 19px;
-    height: 19px;
-  }
   .calendar-dashboard {
     grid-template-columns: 1fr;
   }
@@ -2378,20 +2355,15 @@ select:focus-visible {
   .app-topbar {
     gap: 10px;
   }
-  .menu-button {
-    display: grid;
+  .app-topbar .primary {
+    padding: 0 12px;
+    gap: 5px;
+    font-size: 14px;
+    white-space: nowrap;
   }
-  .desktop-nav {
-    display: none;
-  }
-  .desktop-actions {
-    margin-left: auto;
-  }
-  .desktop-actions > button {
-    display: none !important;
-  }
-  .desktop-actions > button:nth-child(3) {
-    display: grid !important;
+  .app-topbar .brand span {
+    display: inline;
+    font-size: 17px;
   }
   header .brand span {
     display: none;
@@ -2473,9 +2445,6 @@ select:focus-visible {
   .ledger-navigation a {
     padding: 0 8px;
   }
-  .gambling-add-button {
-    display: none;
-  }
   .gambling-heading {
     align-items: stretch;
     flex-direction: column;
@@ -2495,6 +2464,14 @@ select:focus-visible {
   }
   .combined-period-controls .summary-tabs {
     flex: 1 1 auto;
+  }
+  .combined-inclusion legend {
+    float: none;
+    margin: 0;
+    line-height: 1.5;
+  }
+  .combined-inclusion > div {
+    column-gap: 18px;
   }
   .combined-ledgers {
     grid-template-columns: 1fr;
@@ -2565,9 +2542,6 @@ select:focus-visible {
   .gambling-row-actions {
     grid-area: actions;
   }
-  .gambling-fab {
-    display: inline-flex;
-  }
   .gambling-amount-fields {
     grid-template-columns: 1fr;
   }
@@ -2585,9 +2559,6 @@ select:focus-visible {
 @media (max-width: 700px) {
   main {
     padding: 0 14px 30px;
-  }
-  .calendar-page {
-    padding-bottom: 105px;
   }
   .calendar-dashboard {
     gap: 14px;
@@ -2614,8 +2585,10 @@ select:focus-visible {
     grid-auto-rows: minmax(56px, 1fr);
   }
   .calendar-grid button {
-    margin: 2px;
-    border-radius: 14px;
+    margin: 2px 1px;
+    gap: 2px;
+    grid-template-rows: auto 22px;
+    border-radius: 12px;
   }
   .calendar-grid button > span {
     font-size: 16px;
@@ -2623,11 +2596,8 @@ select:focus-visible {
   .calendar-grid button small {
     font-size: 9px;
   }
-  .gambling-calendar-dashboard .calendar-grid button {
-    margin-inline: 1px;
-  }
   .calendar-grid .gambling-calendar-day-totals small {
-    font-size: clamp(8px, 2.4vw, 10px);
+    font-size: clamp(8px, 2.15vw, 10px);
   }
   .calendar-balance {
     gap: 7px;
@@ -2637,7 +2607,7 @@ select:focus-visible {
     padding: 12px 10px;
   }
   .calendar-balance strong {
-    font-size: 17px;
+    font-size: clamp(13px, 4.25vw, 17px);
   }
   .selected-day-heading {
     min-height: 56px;
@@ -2653,11 +2623,6 @@ select:focus-visible {
   }
   .transaction-card-main b {
     font-size: 18px;
-  }
-  .calendar-fab {
-    display: inline-flex;
-    right: 18px;
-    bottom: 20px;
   }
   .graph-controls {
     align-items: stretch;
@@ -2764,13 +2729,33 @@ select:focus-visible {
   }
 }
 
-@media (max-width: 700px) {
-  .gambling-summary-link {
-    width: 44px;
-    justify-content: center;
-    padding: 0;
-    font-size: 0;
+@media (max-width: 420px) {
+  .app-topbar .brand svg {
+    display: none;
   }
+}
+@media (max-width: 380px) {
+  .app-topbar {
+    gap: 4px;
+  }
+  .calendar-balance span {
+    padding: 10px 6px;
+  }
+  .calendar-grid button small {
+    font-size: 8px;
+    letter-spacing: -0.3px;
+  }
+  .app-topbar .primary svg {
+    display: none;
+  }
+  .app-topbar .brand span {
+    font-size: 15px;
+  }
+  .app-topbar .primary {
+    padding: 0 8px;
+  }
+}
+@media (max-width: 700px) {
   .ledger-navigation a {
     min-height: 50px;
     flex-direction: column;
@@ -2790,10 +2775,6 @@ select:focus-visible {
   }
   .combined-ledgers article {
     padding: 16px;
-  }
-  .gambling-summary-link svg {
-    width: 19px;
-    height: 19px;
   }
   .gambling-back-link {
     padding: 0 10px;
