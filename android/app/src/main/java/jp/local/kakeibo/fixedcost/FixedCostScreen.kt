@@ -51,12 +51,12 @@ import jp.local.kakeibo.category.categoryIcon
 import jp.local.kakeibo.category.forTransactionType
 import jp.local.kakeibo.data.ExpenseEntity
 import jp.local.kakeibo.data.TransactionType
+import jp.local.kakeibo.saveError
+import jp.local.kakeibo.yen
 import kotlinx.coroutines.launch
 import java.time.YearMonth
-import java.util.Locale
 
 internal fun YearMonth.label() = "${year}年${monthValue}月"
-internal fun Long.yen() = "%,d円".format(Locale.JAPAN, this)
 
 @Composable
 internal fun expenseIndex(state: UiState) = remember(state.expenses, state.deletedExpenses) {
@@ -173,7 +173,7 @@ internal fun FixedCostScreen(
         }
     }
     review?.let { candidate ->
-        PaymentDialog(candidate, onRecord, onLater, onDismiss = { review = null })
+        PaymentDialog(state, candidate, onRecord, onLater, onDismiss = { review = null })
     }
     pendingDeletion?.let { cost ->
         DeleteFixedCostDialog(cost, onDelete, onDismiss = { pendingDeletion = null })

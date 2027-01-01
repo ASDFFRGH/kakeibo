@@ -34,9 +34,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import jp.local.kakeibo.UiState
+import jp.local.kakeibo.budget.BudgetPreview
+import jp.local.kakeibo.budget.budgetCheckedSave
+import jp.local.kakeibo.budget.rememberMonthlyBudgets
 import jp.local.kakeibo.category.categoryIcon
 import jp.local.kakeibo.data.TransactionType
-import kotlinx.coroutines.CancellationException
+import jp.local.kakeibo.saveError
+import jp.local.kakeibo.yen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -117,12 +121,13 @@ internal fun FixedCostReminder(
         }
     }
     if (reviewing) {
-        PaymentDialog(candidate, onRecord, onLater, onDismiss = { reviewing = false })
+        PaymentDialog(state, candidate, onRecord, onLater, onDismiss = { reviewing = false })
     }
 }
 
 @Composable
 internal fun PaymentDialog(
+    state: UiState,
     candidate: PaymentCandidate,
     onRecord: RecordPayment,
     onLater: (String) -> Unit,
@@ -138,6 +143,7 @@ internal fun PaymentDialog(
     }
     val amount = cost.amount ?: input.amountOrNull()
     val date = if (cost.amount == null) month.atDay(day) else cost.dueDate(month)
+    val budget = rememberMonthlyBudgets(state, month).find { it.category.uuid == cost.categoryUuid }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     AlertDialog(
@@ -166,6 +172,7 @@ internal fun PaymentDialog(
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("支払日　" + date.format(dateFormat)) }
                 }
+                if (budget != null) BudgetPreview(budget, month, amount)
                 error?.let { Text(it, color = colors.error) }
             }
         },
@@ -178,7 +185,7 @@ internal fun PaymentDialog(
         confirmButton = {
             Button(
                 enabled = !saving && amount != null,
-                onClick = {
+                onClick = budgetCheckedSave(budget, amount) {
                     if (!saving && amount != null) {
                         saving = true
                         scope.launch {
@@ -191,18 +198,4 @@ internal fun PaymentDialog(
             ) { Text(if (cost.amount == null) "記録する" else "OK（記録する）") }
         },
     )
-}
-
-internal suspend fun saveError(
-    failureMessage: String = "保存できませんでした。もう一度お試しください",
-    write: suspend () -> Unit,
-): String? = try {
-    write()
-    null
-} catch (error: CancellationException) {
-    throw error
-} catch (error: IllegalArgumentException) {
-    error.message ?: "入力内容を確認してください"
-} catch (error: Exception) {
-    failureMessage
 }

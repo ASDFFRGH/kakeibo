@@ -187,6 +187,11 @@ internal class KakeiboDataContainer(
         FixedCostRepository(local.definitions(), database, repository)
     }
 
+    val budgets by lazy {
+        val local = Room.databaseBuilder(applicationContext, BudgetDatabase::class.java, "budgets.db").build()
+        BudgetRepository(local, database.categories())
+    }
+
     val gamblingRepository: GamblingRepository by lazy {
         GamblingRepository(
             database = database,

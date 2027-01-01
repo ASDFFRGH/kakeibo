@@ -156,6 +156,7 @@ internal fun LedgerMonthPage(
     onDateClick: (LocalDate) -> Unit,
     isActive: Boolean,
     onScrollStateChange: (Boolean) -> Unit,
+    monthHeader: (@Composable () -> Unit)? = null,
     rows: LazyListScope.() -> Unit,
 ) {
     val listState = rememberLazyListState()
@@ -170,7 +171,7 @@ internal fun LedgerMonthPage(
             .collect(onScrollStateChange)
     }
 
-    MonthColumn { dayHeight ->
+    MonthColumn(monthHeader) { dayHeight ->
         Card(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
             shape = RoundedCornerShape(20.dp),
@@ -229,16 +230,22 @@ internal fun LedgerMonthPage(
 }
 
 @Composable
-private fun MonthColumn(content: @Composable ColumnScope.(Dp) -> Unit) {
+private fun MonthColumn(
+    monthHeader: (@Composable () -> Unit)?,
+    content: @Composable ColumnScope.(Dp) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // Reserve room for the weekday row, totals, selected day and add button.
-        val dayHeight = ((maxHeight - 240.dp) / 6).coerceIn(48.dp, 64.dp)
-        val layout = if (maxHeight < 620.dp) {
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).height(620.dp)
+        // Keep the day list bounded even when the optional header expands beyond the screen.
+        val available = if (monthHeader == null) maxHeight else maxHeight - 48.dp
+        val dayHeight = ((available - 240.dp) / 6).coerceIn(48.dp, 64.dp)
+        if (monthHeader == null && available >= 620.dp) {
+            Column(Modifier.fillMaxSize()) { content(dayHeight) }
         } else {
-            Modifier.fillMaxSize()
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                monthHeader?.invoke()
+                Column(Modifier.fillMaxWidth().height(available.coerceAtLeast(620.dp))) { content(dayHeight) }
+            }
         }
-        Column(layout) { content(dayHeight) }
     }
 }
 

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.PieChart
+import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.ButtonDefaults
@@ -74,6 +75,7 @@ internal enum class LedgerPage(val label: String) {
 
 internal class HouseholdActions(
     val openFixedCosts: () -> Unit,
+    val openBudgets: () -> Unit,
     val openCategories: () -> Unit,
 )
 
@@ -139,6 +141,7 @@ internal fun LedgerScaffold(
                         closeAndRun { onNavigate(LedgerPage.REPORT) }
                     }
                     if (household != null) {
+                        DrawerItem("予算管理", Icons.Outlined.Savings) { closeAndRun(household.openBudgets) }
                         DrawerItem("固定費", Icons.Outlined.EventRepeat) { closeAndRun(household.openFixedCosts) }
                         DrawerItem(LedgerPage.GRAPH.label, Icons.AutoMirrored.Outlined.ShowChart, page == LedgerPage.GRAPH) {
                             closeAndRun { onNavigate(LedgerPage.GRAPH) }

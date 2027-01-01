@@ -76,6 +76,8 @@ import java.time.YearMonth
 import java.util.UUID
 import jp.local.kakeibo.category.categoryIcon
 import jp.local.kakeibo.data.CategoryEntity
+import jp.local.kakeibo.saveError
+import jp.local.kakeibo.yen
 import kotlinx.coroutines.launch
 
 private fun Modifier.onEnter(action: () -> Unit) = onPreviewKeyEvent { event ->

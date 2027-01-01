@@ -91,6 +91,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import jp.local.kakeibo.budget.BudgetLimit
+import jp.local.kakeibo.budget.BudgetPreview
+import jp.local.kakeibo.budget.BudgetScreen
+import jp.local.kakeibo.budget.CalendarBudgets
+import jp.local.kakeibo.budget.budgetCheckedSave
+import jp.local.kakeibo.budget.rememberMonthlyBudgets
 import jp.local.kakeibo.category.orderedByExpenseFrequency
 import jp.local.kakeibo.category.forTransactionType
 import jp.local.kakeibo.category.categoryIcon
@@ -126,6 +132,7 @@ data class UiState(
     val deletedExpenses: List<ExpenseEntity> = emptyList(),
     val deletedCategories: List<CategoryEntity> = emptyList(),
     val fixedCosts: List<FixedCost> = emptyList(),
+    val budgets: List<BudgetLimit> = emptyList(),
 )
 
 class MainViewModel(
@@ -133,6 +140,7 @@ class MainViewModel(
 ) : AndroidViewModel(app) {
     private val kakeiboApp = app as KakeiboApplication
     private val fixedCosts = kakeiboApp.fixedCosts
+    private val budgets = kakeiboApp.budgets
     private val repository = kakeiboApp.repository
 
     val state =
@@ -150,7 +158,14 @@ class MainViewModel(
                 deletedExpenses = deletedExpenses,
                 deletedCategories = deletedCategories,
             )
+        }.combine(budgets.limits) { household, limits ->
+            household.copy(budgets = limits)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
+
+    internal suspend fun saveBudget(categoryUuid: String, base: Long, month: YearMonth, overrideAmount: Long?) =
+        budgets.save(categoryUuid, base, month, overrideAmount)
+
+    internal suspend fun deleteBudget(categoryUuid: String) = budgets.delete(categoryUuid)
 
     internal suspend fun saveFixedCost(cost: FixedCost) = fixedCosts.save(cost)
 
@@ -236,6 +251,8 @@ fun KakeiboScreen(
     var expenseEditorOpen by remember { mutableStateOf(false) }
     var categoryEditorOpen by remember { mutableStateOf(false) }
     var fixedCostsOpen by rememberSaveable { mutableStateOf(false) }
+    var budgetsOpen by rememberSaveable { mutableStateOf(false) }
+    var budgetsExpanded by rememberSaveable { mutableStateOf(true) }
     var currentMonth by remember { mutableStateOf(YearMonth.now()) }
     var deferred by remember { mutableStateOf(emptySet<String>()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -256,13 +273,24 @@ fun KakeiboScreen(
         selectedDateText = month.coerceDay(selectedDate.dayOfMonth).toString()
     }
 
-    val fullscreen = expenseEditorOpen || editingExpense != null || categoryEditorOpen || fixedCostsOpen
+    val fullscreen = expenseEditorOpen || editingExpense != null || categoryEditorOpen || fixedCostsOpen || budgetsOpen
     LaunchedEffect(fullscreen) { onFullscreenChange(fullscreen) }
     DisposableEffect(Unit) {
         onDispose { onFullscreenChange(false) }
     }
 
     LedgerStatusBar(page, fullscreen)
+
+    if (budgetsOpen) {
+        BudgetScreen(
+            state = state,
+            initialMonth = selectedMonth,
+            onSave = viewModel::saveBudget,
+            onDelete = viewModel::deleteBudget,
+            onClose = { budgetsOpen = false },
+        )
+        return
+    }
 
     if (fixedCostsOpen) {
         FixedCostScreen(
@@ -295,7 +323,7 @@ fun KakeiboScreen(
         BackHandler(onBack = closeEditor)
         ExpenseEditorPage(
             current = editingExpense,
-            categories = state.categories,
+            state = state,
             initialDate = initialExpenseDate,
             initialCategoryUuid = "",
             onClose = closeEditor,
@@ -347,6 +375,7 @@ fun KakeiboScreen(
         backPage = if (page == LedgerPage.REPORT && reportOpenedFromSummary) LedgerPage.SUMMARY else LedgerPage.CALENDAR,
         household = HouseholdActions(
             openFixedCosts = { fixedCostsOpen = true },
+            openBudgets = { budgetsOpen = true },
             openCategories = { categoryEditorOpen = true },
         ),
         reminder = {
@@ -392,6 +421,7 @@ fun KakeiboScreen(
                 val expenses = remember(state.expenses, month) { state.expenses.monthlyExpenses(month) }
                 val totals = remember(expenses) { dailyTotals(expenses) }
                 val selected = remember(expenses, date) { expenses.filter { it.date == date.toString() } }
+                val budgets = rememberMonthlyBudgets(state, month)
                 LedgerMonthPage(
                     month = month,
                     selectedDate = date,
@@ -400,6 +430,9 @@ fun KakeiboScreen(
                     onDateClick = { selectedDateText = it.toString() },
                     isActive = active,
                     onScrollStateChange = { expenseListScrolling = it },
+                    monthHeader = if (budgets.isEmpty()) null else {
+                        { CalendarBudgets(month, budgets, budgetsExpanded) { budgetsExpanded = !budgetsExpanded } }
+                    },
                 ) {
                     items(selected, key = { it.uuid }) { expense ->
                         ExpenseRow(
@@ -565,7 +598,7 @@ private fun ExpenseRow(
 @Composable
 private fun ExpenseEditorPage(
     current: ExpenseEntity?,
-    categories: List<CategoryEntity>,
+    state: UiState,
     initialDate: LocalDate,
     initialCategoryUuid: String,
     onClose: () -> Unit,
@@ -575,6 +608,7 @@ private fun ExpenseEditorPage(
     var date by remember { mutableStateOf(current?.date?.let(LocalDate::parse) ?: initialDate) }
     var amount by remember { mutableStateOf(current?.amount?.toString().orEmpty()) }
     var type by remember { mutableStateOf(current?.type ?: TransactionType.EXPENSE) }
+    val categories = state.categories
     val availableCategories = categories.forTransactionType(type)
     var categoryUuid by remember {
         val initialType = current?.type ?: TransactionType.EXPENSE
@@ -588,6 +622,13 @@ private fun ExpenseEditorPage(
         )
     }
     var memo by remember { mutableStateOf(current?.memo.orEmpty()) }
+    val month = YearMonth.from(date)
+    val budget = rememberMonthlyBudgets(state, month, current?.uuid)
+        .find { type == TransactionType.EXPENSE && it.category.uuid == categoryUuid }
+    val payment = amount.toLongOrNull()?.takeIf { it > 0 }
+    val save = budgetCheckedSave(budget, payment) {
+        if (payment != null) onSave(current, date, payment, type, categoryUuid, memo)
+    }
     var categoryMenuOpen by remember { mutableStateOf(false) }
     var deleteConfirmationOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -723,6 +764,9 @@ private fun ExpenseEditorPage(
                     }
                 }
             }
+            if (budget != null) {
+                BudgetPreview(budget, month, payment, editing = current != null)
+            }
             if (availableCategories.isEmpty()) {
                 Text(
                     "${transactionLabel(type)}カテゴリを先に作成してください",
@@ -738,8 +782,8 @@ private fun ExpenseEditorPage(
                 modifier = Modifier.fillMaxWidth(),
             )
             Button(
-                enabled = amount.toLongOrNull()?.let { it > 0 } == true && categoryUuid.isNotEmpty(),
-                onClick = { onSave(current, date, amount.toLong(), type, categoryUuid, memo) },
+                enabled = payment != null && availableCategories.any { it.uuid == categoryUuid },
+                onClick = save,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
             ) {
                 Text("保存")
